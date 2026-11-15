@@ -38,4 +38,18 @@ export const api = {
     return get(`/items${p.size ? `?${p}` : ''}`)
   },
   cheapest: (category) => get(`/cheapest${category ? `?category=${encodeURIComponent(category)}` : ''}`),
+
+  // Price a grocery list. The list is sent and the receipt comes back: no
+  // total, no saving and no comparison is ever computed in the browser, because
+  // whether two products MAY be compared is a server-side decision
+  // (server/data/matching/index.js) and a client that can derive a delta can
+  // derive one for a pair that must not be compared.
+  priceList: (lines) => fetch(`${BASE}/list/price`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ lines }),
+  }).then(async (r) => {
+    if (!r.ok) throw new Error(`POST /list/price -> ${r.status}`)
+    return r.json()
+  }),
 }

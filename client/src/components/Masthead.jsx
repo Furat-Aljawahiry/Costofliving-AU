@@ -1,19 +1,32 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../services/api";
 import { STORE_LABEL, formatUnit, money } from "../lib/format";
+import { listCount, onListChange } from "../lib/list/storage.js";
 import styles from "./Masthead.module.css";
 
 // Nav items with a page get an href; the rest are placeholders until theirs exists.
-const NAV = [["Categories"], ["Cheapest today", "#/cheapest"], ["Shrinkflation"], ["Specials checker"], ["My basket"], ["Methodology"]];
+// "My basket" became a real page the moment the list could be priced — see
+// pages/List.jsx — so it is the one that stopped being a placeholder.
+const NAV = [["Categories"], ["Cheapest today", "#/cheapest"], ["Shrinkflation"], ["Specials checker"], ["My list", "#/list"], ["Methodology"]];
+
+/** How many items are on the list right now, kept in step with every page. */
+function useListCount() {
+  const [n, setN] = useState(() => listCount());
+  useEffect(() => onListChange((lines) => setN(listCount(lines))), []);
+  return n;
+}
 
 /** Masthead from the Figma frame: wordmark, nav, and the product search. */
 export default function Masthead({ productCount }) {
+  const onList = useListCount();
   return (
     <header className={styles.masthead}>
       <div className={styles.primaryNav}>
         <a href="#/" className={styles.wordmark}>Cost of Living AU</a>
         <nav className={styles.navLinks}>
-          {NAV.map(([n, href]) => href ? <a key={n} href={href}>{n}</a> : <a key={n} href="#/" onClick={(e) => e.preventDefault()} title="Not wired yet">{n}</a>)}
+          {NAV.map(([n, href]) => href
+            ? <a key={n} href={href}>{n === "My list" && onList ? `${n} (${onList})` : n}</a>
+            : <a key={n} href="#/" onClick={(e) => e.preventDefault()} title="Not wired yet">{n}</a>)}
         </nav>
       </div>
       <Search productCount={productCount} />

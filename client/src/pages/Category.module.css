@@ -80,3 +80,21 @@
 .unit { font-family: var(--mono); font-size: 10px; color: var(--muted); }
 .special { padding: 2px 5px; background: var(--ticket); font-size: 9px; font-weight: 900; }
 @media (max-width: 600px) { .title { font-size: 44px; } }
+
+/* "+ List" on an item card. Deliberately quiet: the card's job is still the
+   price, and the list is a side action. Designed treatment waits on the Figma
+   receipt frames, like the list page itself. */
+.addToList {
+  margin-top: 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--rule);
+  background: var(--paper-2);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  align-self: flex-start;
+}
+.addToList:hover { border-color: var(--ink); background: var(--ticket); }

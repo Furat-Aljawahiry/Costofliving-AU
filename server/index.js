@@ -8,6 +8,7 @@ import { CATEGORIES, STORES, BASKET } from './data/basket.js'
 import { getHistory } from './data/history.js'
 import { getPrices, collect } from './store.js'
 import { loadObservations, searchProducts, getProduct, getItems, getCheapest, getStatus } from './data/observations.js'
+import { priceList } from './data/list/price.js'
 import { syncPolicy, archive } from './config.js'
 
 const app = express()
@@ -66,6 +67,24 @@ app.get('/api/cheapest', (req, res) => res.json(getCheapest({ retailer: req.quer
 // Pull the archive from S3 and re-read it, without restarting. The same thing
 // runs at boot and on a timer below, so the site follows the crawler's
 // twice-daily schedule on its own; this is the manual override.
+// Price a grocery list (docs/GROCERY_LIST_PLAN.md). STATELESS on purpose: the
+// list is sent with the request and nothing about it is stored here, so this
+// endpoint is identical before and after accounts exist — when they arrive, the
+// lines come out of Postgres instead of out of the browser and `priceList` does
+// not change.
+//
+// It reuses `getProduct`, which already applies the publish gate, so a hidden
+// category cannot be priced into a public receipt even by naming a SKU.
+const MAX_LIST_LINES = 200
+app.post('/api/list/price', (req, res) => {
+  const lines = req.body?.lines
+  if (!Array.isArray(lines)) return res.status(400).json({ error: 'body must be { lines: [{ id, retailer, sku, qty }] }' })
+  if (lines.length > MAX_LIST_LINES) return res.status(400).json({ error: `at most ${MAX_LIST_LINES} lines` })
+  // A line that cannot be priced comes back as a line saying so — see the
+  // `unknown` / `invalid` statuses — rather than failing the whole receipt.
+  res.json(priceList(lines, { getProduct: (retailer, sku) => getProduct(retailer, sku) }))
+})
+
 app.post('/api/reload', (req, res) => { loadObservations({ force: true }); res.json(getStatus()) })
 
 // Trigger a collection cycle (also what a daily scheduled task would hit).

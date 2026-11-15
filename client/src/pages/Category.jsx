@@ -9,6 +9,7 @@ import { STORE_LABEL, STORE_COLOUR, money, formatUnit, fmtDate } from "../lib/fo
 import { CATEGORY_COPY, CRAWLED } from "../lib/categories";
 import { shelvesOf, groupLabel, itemHaystack, groupHaystack, matchesQuery, queryTerms, UNGROUPED } from "../lib/groups";
 import { periodLabel, latest, fmtYoy, CAPTURES_START } from "../lib/abs";
+import { readList, onListChange, addToList, inList } from "../lib/list/storage.js";
 import { makeStats } from "../lib/facts/compute";
 import { FACTS_BY_AISLE, resolveFact } from "../lib/facts/vegetables";
 import styles from "./Category.module.css";
@@ -335,6 +336,10 @@ export default function Category({ id, group = "", status }) {
 
 // The grid of item cards, shared by the shelf previews and both flat views.
 function ItemGrid({ rows, picked, setPicked }) {
+  // The list lives in localStorage, not in this component, so the chips stay
+  // right when a line is removed on the list page and you come back.
+  const [lines, setLines] = useState(readList);
+  useEffect(() => onListChange(setLines), []);
   return (
     <div className={styles.grid}>
       {rows.map(({ it, p }) => (
@@ -366,6 +371,13 @@ function ItemGrid({ rows, picked, setPicked }) {
             {p.latest.isOnSpecial && <span className={styles.special}>SPECIAL</span>}
             {!p.latest.isAvailable && <span className={styles.unavailable}>unavailable</span>}
           </a>
+          {/* Adds the size that is SELECTED, not the item: a list line is
+              (retailer, sku, qty) and costs qty x that pack's shelf price. */}
+          <button type="button" className={styles.addToList}
+                  onClick={() => addToList(p.retailer, p.sku)}
+                  title={`Add ${it.name} ${p.sizeLabel ?? ""} to your list`}>
+            {inList(lines, p.retailer, p.sku) ? "+1 on list" : "+ List"}
+          </button>
         </div>
       ))}
     </div>
