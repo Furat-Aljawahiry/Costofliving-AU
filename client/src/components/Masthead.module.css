@@ -7,7 +7,13 @@
 .primaryNav { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
 .wordmark { font-family: var(--serif); font-variation-settings: "SOFT" 0, "WONK" 1; font-size: 27px; font-weight: 700; white-space: nowrap; }
 .navLinks { display: flex; gap: 22px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+/* Placeholders are muted and un-clickable; a nav item with a page behind it
+   gets `navLive` and behaves like a link. The rule used to apply to every
+   anchor, so "Cheapest today" and "My list" both showed a not-allowed cursor
+   over pages that exist. */
 .navLinks a { color: var(--muted); cursor: not-allowed; }
+.navLinks a.navLive { color: var(--ink); cursor: pointer; }
+.navLinks a.navLive:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 .searchWrap { position: relative; }
 .search {

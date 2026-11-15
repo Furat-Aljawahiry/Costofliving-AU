@@ -25,7 +25,7 @@ export default function Masthead({ productCount }) {
         <a href="#/" className={styles.wordmark}>Cost of Living AU</a>
         <nav className={styles.navLinks}>
           {NAV.map(([n, href]) => href
-            ? <a key={n} href={href}>{n === "My list" && onList ? `${n} (${onList})` : n}</a>
+            ? <a key={n} href={href} className={styles.navLive}>{n === "My list" && onList ? `${n} (${onList})` : n}</a>
             : <a key={n} href="#/" onClick={(e) => e.preventDefault()} title="Not wired yet">{n}</a>)}
         </nav>
       </div>
