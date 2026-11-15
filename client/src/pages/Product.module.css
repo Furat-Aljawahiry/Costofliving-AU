@@ -193,3 +193,19 @@ a.packBar { color: inherit; text-decoration: none; }
 .groupOnlyLabel { font-size: 10px; font-weight: 900; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .groupOnlyList { margin: 0; padding-left: 16px; font-size: 11px; line-height: 1.6; }
 .groupOnlyList a { color: var(--ink); }
+
+/* Add to list, in the product hero. Sits between the confidence badge and the
+   provenance fine print: identity, then the one action, then the receipts.
+   Rough like the list page itself — the designed treatment waits on the Figma
+   frames. */
+.addRow { display: flex; align-items: center; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+.addQty {
+  width: 56px; padding: 6px 8px; border: 1px solid var(--ink); background: var(--paper-2);
+  font-family: var(--mono); font-size: 14px; font-variant-numeric: tabular-nums;
+}
+.addBtn {
+  padding: 7px 16px; border: 1px solid var(--ink); background: var(--ink); color: var(--paper-2);
+  font-size: 13px; font-weight: 800; letter-spacing: 0.02em; cursor: pointer;
+}
+.addBtn:hover { background: var(--accent); border-color: var(--accent); }
+.addOn { font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--cheap); text-decoration: underline; }

@@ -4,6 +4,7 @@ import Masthead from "../components/Masthead";
 import Footer from "../components/Footer";
 import NotWired from "../components/NotWired";
 import { STORE_LABEL, STORE_COLOUR, money, formatUnit, fmtDate, fmtDateShort, fmtUtc, pct } from "../lib/format";
+import { readList, onListChange, addToList, lineId } from "../lib/list/storage.js";
 import styles from "./Product.module.css";
 import { AISLE_OF } from "../lib/categories";
 
@@ -74,6 +75,10 @@ function ProductBody({ p, v }) {
             <span className={L.confidence === "measured" ? styles.measured : styles.estimated}>
               {L.confidence === "measured" ? "✓ MEASURED" : "~ ESTIMATED"}
             </span>
+
+            {/* This page is one SKU — the size tabs above are each their own
+                page — so the list line is unambiguous: this pack, this many. */}
+            <AddToList retailer={p.retailer} sku={p.sku} />
 
             <div className={styles.provenance}>
               <p>
@@ -290,6 +295,36 @@ function ProductBody({ p, v }) {
  * and that judgement needs no faith in a lexicon. The retailer's own site stays
  * on its separate "at Woolworths ↗" link, so the picture never leaves the site.
  */
+/**
+ * Add this SKU to the grocery list, in a chosen quantity.
+ *
+ * The quantity lives here rather than on the card in the aisle because this is
+ * the page where someone has decided they want three of something. Adding when
+ * the line already exists sums the quantity — the same rule as everywhere else
+ * (server/data/list/mutate.js) — so pressing it twice is not a mistake.
+ */
+function AddToList({ retailer, sku }) {
+  const [lines, setLines] = useState(readList);
+  const [qty, setQty] = useState(1);
+  useEffect(() => onListChange(setLines), []);
+
+  const onList = lines.find((l) => l.id === lineId(retailer, sku));
+  return (
+    <div className={styles.addRow}>
+      <input className={styles.addQty} type="number" min="1" value={qty} aria-label="Quantity to add"
+             onChange={(e) => setQty(Math.max(1, Math.floor(Number(e.target.value)) || 1))} />
+      <button className={styles.addBtn} type="button" onClick={() => addToList(retailer, sku, qty)}>
+        Add to list
+      </button>
+      {onList && (
+        <a className={styles.addOn} href="#/list">
+          {onList.qty} on your list →
+        </a>
+      )}
+    </div>
+  );
+}
+
 function StoreItem({ retailer, sku, name, imageUrl, children }) {
   const href = `#/product/${retailer}/${sku}`;
   // Woolworths' image CDN answers 403 to this site, so a captured imageUrl is
