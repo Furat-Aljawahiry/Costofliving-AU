@@ -28,11 +28,14 @@ coverage:
 
 | | On shelf | Comparable match | Coverage |
 |---|---|---|---|
-| Fruit & veg | 771 | 170 | **22.0%** |
-| Meat & seafood | 974 | 288 | **29.6%** |
+| Fruit & veg | 790 | 179 | **22.7%** |
+| Meat & seafood | 980 | 302 | **30.8%** |
 
-Against every item the site currently lists, including off-shelf ones, it is
-18.2% and 25.8% — see the `getItems` liveness gap in §10.
+Re-measured 2026-11-29 (newest capture 28 Nov). On 14 Nov it was 771/170
+(22.0%) and 974/288 (29.6%); the archive has grown, the variety lexicon has been
+worked on, and §10's `lead`/`bestSku` fix stopped a few items being anchored on
+a delisted SKU. "On shelf" is now also what `getItems` serves, so these are the
+figures the site shows rather than a separate calculation.
 
 Of the comparable pairs:
 
@@ -344,8 +347,8 @@ itself. Neither is list code, and both make the list honest.
 
 | Step | What | Done when |
 |---|---|---|
-| 0a | Reproduce or rule out the non-deterministic produce match count (§10) | two cold loads of the same archive give the same match count, or the cause is named |
-| 0b | Liveness filter on `getItems` so off-shelf items stop being listed | produce lists 771 not 951; a dead SKU cannot be added to a list |
+| ~~0a~~ | ~~Reproduce or rule out the non-deterministic produce match count~~ **Ruled out 29 Nov.** Five cold loads of the real archive gave identical counts, and `ambiguousSubcategories` is now empty, so the recorded hypothesis has nothing to act on. Locked in by `matching/determinism.test.mjs`: two loads of one archive must produce the same index, the same group/variety/kind per row, and the same receipt. | done |
+| ~~0b~~ | ~~Liveness filter on `getItems`~~ **Done 29 Nov.** Off-shelf SKUs are no longer served (`includeOffShelf: true` to get them back), per-size as well as per-item, and `lead`/`bestSku` can no longer be a delisted row. Produce lists 790 not 951. Tests: `items-liveness.test.mjs`. | done |
 | 1 | `server/data/size.js` — `netAmount`, unit normalisation | g/ml/count normalisation proven; `packWeightGrams` untouched |
 | 2 | `server/data/list/price.js` — `priceList`, sections, subtotals, coverage | tests 9, 15, 19, 20 pass |
 | 3 | swap + recommendations | tests 10–14, 16 pass |
@@ -366,23 +369,29 @@ Steps 1–5 are the actual deliverable. 6–8 make it clickable.
   large buckets (liveness, basis) are not defects to fix. Variety curation is
   worth ~52 pairs, not the 191 pair-attempts suggest. Plan the receipt around
   "mostly not compared" being the permanent normal case, not a temporary one.
-- **`getItems` has no liveness filter, and that is a bug worth fixing first.**
-  The category pages currently list **180 produce items (18.9%) and 143 meat
-  items (12.8%) that are not on the shelf today**. That lets someone add a dead
-  SKU to a list, guarantees D5 lines that need not exist, and understates match
-  coverage (18.2% vs 22.0% on produce). Fixing it is cheaper than any curation
-  and should land before step 8.
-- **The produce match count did not reproduce across runs, and this is unexplained.**
-  One probe returned 951 items / 146 comparable; every run after it returned
-  951 / 173, twice confirmed, against the same live run id. Meat was stable
-  throughout. Produce is the domain whose groups come from
-  `buildSubcategoryMap(cheapestSets)`, and `matchingStatus` already reports
-  `ambiguousSubcategories` — so the hypothesis is that ambiguous subcategory
-  mappings resolve by file load order, making group assignment and therefore the
-  match count vary between loads. **Unproven, and it outranks the 52 pairs:** a
-  saving that appears and disappears between reloads is precisely the wrongness
-  this project refuses to ship, and §4.4's determinism guarantee cannot hold on
-  top of a non-deterministic index. Reproduce it before building step 3.
+- ~~**`getItems` has no liveness filter.**~~ **Closed 29 Nov.** It now serves
+  what is in the retailer's newest run, with `includeOffShelf: true` (and
+  `?includeOffShelf=1`) as the opt-out. The filter is per size as well as per
+  item: an item keeps its live sizes and reports `offShelfSizes`, and `lead` /
+  `bestSku` are chosen from the sizes actually served — previously `skus[0]`
+  could caption a live item from a delisted row and `bestSku` could point the
+  grid's "cheapest size", and the **+ List** button, at a SKU nobody could buy.
+  Produce drops 951 → 790, meat 1,117 → 980; measured coverage rises to 22.7%
+  and 30.8%, and comparable matches went *up* (175 → 179) because some items had
+  been anchored on a dead SKU. `getProduct` deliberately still serves a delisted
+  SKU, so a list line someone saved before it went can still say "not on the
+  shelf today" (D5) instead of the false "we have no record of this product".
+- ~~**The produce match count did not reproduce across runs.**~~ **Ruled out
+  29 Nov.** Five cold loads of the real archive gave identical counts, and
+  `matchingStatus().ambiguousSubcategories` is now empty, so load-order
+  resolution of ambiguous subcategories — the recorded hypothesis — has nothing
+  left to decide differently. The original 146 → 173 discrepancy is better
+  explained by the inputs changing between those two probes (the variety lexicon
+  was being edited that week) than by an unstable index. Since §4.4 promises a
+  deterministic receipt, this is now a guard rather than a worry:
+  `matching/determinism.test.mjs` asserts that two loads of one archive produce
+  the same match index, the same group/variety/kind for every row, the same
+  items, and the same priced receipt.
 - **The crawler's store-drift flag never reaches the loader.** `drift.py` records
   `store_changed` / `alarm` in the manifest (it fired on 24 Sep when the exit IP
   resolved to store 2631 instead of the pinned 1101 — 452 products instead of

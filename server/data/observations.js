@@ -618,7 +618,7 @@ export function getProduct(retailer, sku, { includeHidden = false } = {}) {
 // Items (one per product-in-any-size) with every size's latest price, for
 // the category grid. `bestSku` is the cheapest size per unit today, which is
 // what the grid sorts on; the client picks which size to show.
-export function getItems({ retailer, includeNonProduce = false, includeHidden = false, category } = {}) {
+export function getItems({ retailer, includeNonProduce = false, includeHidden = false, includeOffShelf = false, category } = {}) {
   const idx = loadObservations()
   const out = []
   for (const it of idx.items.values()) {
@@ -627,7 +627,26 @@ export function getItems({ retailer, includeNonProduce = false, includeHidden = 
     if (retailer && it.retailer !== retailer) continue
     // Cut flowers and roasted cashews are not fruit and veg — see isProduceRow.
     if (!includeNonProduce && !it.skus.some(isProduceRow)) continue
-    const sizes = it.skus.map(publicProduct)
+    const allSizes = it.skus.map(publicProduct)
+
+    // Only what is on the shelf today, unless asked otherwise.
+    //
+    // The archive is the union of every SKU ever captured — 2½ months of
+    // seasonal churn by November 2026 — and this function used to serve all of
+    // it. Measured on the 14 Nov capture: 180 of 951 produce items (18.9%) and
+    // 143 of 1,117 meat items (12.8%) were not in their retailer's newest run.
+    // The grid showed them at a price nobody could pay, they understated match
+    // coverage (18.2% against 22.0% of what is actually stocked), and the
+    // grocery list would happily take one as a line — which is the reason this
+    // changed: docs/GROCERY_LIST_PLAN.md step 0b.
+    //
+    // `isLive === false` is the only claim of absence. `null` means the loader
+    // had no run to judge against, which is a statement about our bookkeeping
+    // rather than about the shop, so it counts as present — the same rule
+    // list/price.js applies to a line.
+    const onShelf = allSizes.filter((s) => s.isLive !== false)
+    if (!includeOffShelf && !onShelf.length) continue
+    const sizes = includeOffShelf ? allSizes : onShelf
     // The basis is chosen across every size (kg > L > each), not taken from
     // whichever SKU sorted first. 29 items in the 16 Sep captures sell the same
     // item on two bases — `apple|lady|pink` as a loose each AND a 1kg punnet,
@@ -637,11 +656,19 @@ export function getItems({ retailer, includeNonProduce = false, includeHidden = 
     // depended on sizeRank ordering.
     const basis = bestBasisAcross(sizes.map(s => s.latest))
     const best = cheapestOn(sizes, basis) || sizes[0]
-    const lead = it.skus[0]
+    // The lead row carries the item's descriptive fields and its match key, so
+    // it has to be one of the sizes being served: with an off-shelf skus[0] the
+    // grid would caption a live item from a delisted row, and read
+    // `matchedRetailers` off a key nobody can buy.
+    const lead = it.skus.find((s) => sizes.some((z) => z.sku === s.sku)) ?? it.skus[0]
     out.push({
       id: it.id, retailer: it.retailer, name: it.name, isOrganic: it.isOrganic, isPrepared: lead.isPrepared,
       subcategory: lead.subcategory, sap: lead.sap, imageUrl: lead.imageUrl,
       bestSku: best.sku, basis, sizes,
+      // Sizes left out because they were not in the retailer's newest run. The
+      // grid can say "also sold in 1 size not stocked today" rather than
+      // pretending the item only ever came one way.
+      offShelfSizes: allSizes.length - sizes.length,
       // The canonical produce group (matching/groups.js): `apples`, `citrus`,
       // `brassicas`. Unlike `subcategory` it is one vocabulary across both
       // retailers, which is what lets the category page browse by shelf.

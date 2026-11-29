@@ -59,9 +59,14 @@ app.get('/api/products/:retailer/:sku', (req, res) => {
 // They are captured and kept, just not served as fruit and veg by default.
 // ?category=<slug> (server/data/categories.js) narrows to one crawled shelf —
 // required by the client once more than one category is public.
+// ?includeOffShelf=1 puts back the SKUs that are not in the retailer's newest
+// run — 2½ months of seasonal churn by Nov 2026. They are served only on
+// request: the default is what is on the shelf today, so the grid cannot quote
+// a price nobody can pay and a dead SKU cannot reach a grocery list.
 app.get('/api/items', (req, res) => res.json(getItems({
   retailer: req.query.retailer, category: req.query.category,
   includeNonProduce: req.query.includeNonProduce === '1',
+  includeOffShelf: req.query.includeOffShelf === '1',
 })))
 app.get('/api/cheapest', (req, res) => res.json(getCheapest({ retailer: req.query.retailer, category: req.query.category })))
 // Pull the archive from S3 and re-read it, without restarting. The same thing
