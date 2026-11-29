@@ -84,4 +84,27 @@ export const OVERRIDES = [
     note: 'Woolworths "Snickers Chocolate Bar Peanuts Caramel Nougat 44g" = Coles "Snickers Milk Chocolate Bar Peanuts Caramel 44g": the standard Snickers bar. Every Snickers has nougat; "nougat" cannot be dropped in general (Milky Way, Mars and Toblerone name it as the variant).',
     date: '2026-10-22',
   },
+  // Canned & pantry: aliases from the 29 Nov hand review of every candidate
+  // pair (same maker or own-label tier, identical pack, words differing) —
+  // `node server/scripts/pantry-candidates.mjs`. The repeated patterns went
+  // into server/data/pantry/lexicon.js instead; these are the ones where the
+  // word cannot be dropped everywhere, so a human had to say it.
+  ...[
+    ['coles', '5433173', 'pantry:house:baby.carrot', 'pantry:house:baby.carrot.whole', 'Canned baby carrots are whole ones; only Woolworths says so. 410g $1.80 both'],
+    ['coles', '5489768', 'pantry:house:olive_oil', 'pantry:house:mediterranean.olive_oil', 'The own-label classic olive oil at each shop, 1L $14 both. "Mediterranean" is the Woolworths word for the same blend'],
+    ['coles', '1838898', 'pantry:house:honey.oat', 'pantry:house:honey.oat.quick', 'One own-label box of 12 honey oat sachets, $3.70 both. Sachet oats are quick oats'],
+    ['coles', '2057574', 'pantry:house:frooty.ring', 'pantry:house:rainbow.ring.yummy', 'The own-label fruit-ring cereal at each shop, 300g $3 both. Neither name shares a word with the other, so no rule can join them'],
+    ['coles', '1801912', 'pantry:johnwest:bowl.sushi.tuna', 'pantry:johnwest:bowl.rice.sushi.tuna', 'John West Tuna Bowl Sushi, 220g $4.80 both; Woolworths spells out "Sushi Rice"'],
+    ['coles', '1801843', 'pantry:johnwest:bowl.mexican.tuna', 'pantry:johnwest:bowl.mexican.rice.tuna', 'John West Tuna Bowl Mexican, 220g $4.80 both'],
+    ['coles', '1801898', 'pantry:johnwest:bowl.brown_rice.quinoa.tuna', 'pantry:johnwest:bowl.quinoa.rice.tuna', 'John West Tuna Bowl Rice & Quinoa, 220g $4.80 both: the rice in it is the brown rice Coles names'],
+    ['coles', '9658379', 'pantry:sirena:lemon.pepper.tuna', 'pantry:sirena:lemon.oil.pepper.tuna', 'Sirena lemon & pepper tuna is packed in oil, 95g $2.95 both. "In oil" stays in the key everywhere else — it is what separates oil from springwater'],
+    ['coles', '128503', 'pantry:heinz:big.red.soup.tomato', 'pantry:heinz:big.condensed.red.soup.tomato', 'Heinz Big Red IS the condensed tomato soup, 420g $2.60 both'],
+    ['coles', '8416240', 'pantry:heinz:big.red.soup.tomato', 'pantry:heinz:big.condensed.red.soup.tomato', 'Heinz Big Red condensed, 820g $4 both'],
+    ['coles', '460441', 'pantry:heinz:big.red.reduced_salt.soup.tomato', 'pantry:heinz:big.condensed.red.reduced_salt.soup.tomato', 'Heinz Big Red salt reduced condensed, 420g $2.60 both'],
+    ['coles', '1163689', 'pantry:heinz:buttercup.day.pumpkin.soup', 'pantry:heinz:buttercup.day.pumpkin.soup.vegetable', 'Heinz Soup of the Day buttercup pumpkin, 430g $4.70 both'],
+    ['coles', '4513630', 'pantry:praise:25pct.99pct.balsamic.dressing.fat.free.less_sugar', 'pantry:praise:99pct.balsamic.dressing.fat.free', 'Praise 99% fat free balsamic dressing, 330mL $3.60 both; Coles also prints "25% less sugar"'],
+    ['coles', '4513572', 'pantry:praise:25pct.dressing.fat.free.french.less_sugar', 'pantry:praise:99pct.dressing.fat.free.french', 'Praise 99% fat free french dressing, 330mL $3.60 both'],
+    ['coles', '6027134', 'pantry:masterfoods:chilli.chopped.freshly', 'pantry:masterfoods:chilli.chopped.finely', 'MasterFoods chopped chilli, 160g: "freshly chopped" at Coles, "finely chopped" at Woolworths'],
+    ['coles', '8833305', 'pantry:masterfoods:american.mild.mustard.smooth.tangy', 'pantry:masterfoods:american.mild.mustard', 'MasterFoods mild American mustard, 550g; Coles adds "Smooth & Tangy"'],
+  ].map(([retailer, sku, matchKey, to, note]) => ({ matchKey, retailer, sku, verdict: 'alias', to, note, date: '2026-11-29' })),
 ]

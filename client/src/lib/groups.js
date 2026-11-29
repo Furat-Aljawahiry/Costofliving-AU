@@ -23,6 +23,25 @@ const LABEL = {
   "sweet-potatoes": "Sweet potatoes",
   prepared: "Prepared & ready to cook",
   salads: "Salads & bowls",
+  // Canned & pantry shelves (server/data/pantry/lexicon.js
+  // SHELF_FROM_SUBCATEGORY). Only the ones whose slug would read wrongly need
+  // an entry — "Baking", "Soup", "Rice" and "Pasta" prettify by themselves.
+  "canned-fish": "Canned fish & seafood",
+  "canned-meat": "Canned meat",
+  "canned-fruit": "Canned fruit",
+  "canned-vegetables": "Canned vegetables",
+  "beans-and-legumes": "Beans & legumes",
+  "baked-beans-and-spaghetti": "Baked beans & spaghetti",
+  "herbs-and-spices": "Herbs & spices",
+  "stocks-and-gravy": "Stocks & gravy",
+  "oils-and-vinegar": "Oils & vinegar",
+  "pickles-and-olives": "Pickles & olives",
+  "jams-and-spreads": "Jams, honey & spreads",
+  "sauces-and-condiments": "Sauces & condiments",
+  "sugar-and-sweeteners": "Sugar & sweeteners",
+  "breakfast-cereal": "Breakfast cereal",
+  "instant-meals": "Instant meals & sides",
+  "cooking-milks": "Coconut & condensed milk",
 };
 
 // Words a shopper would type that the shelf's own name does not contain.
@@ -58,6 +77,11 @@ export const UNGROUPED = "__other";
  * could not name is a remainder, not a shelf called "unknown".
  */
 export function shelfOf(item) {
+  // An aisle whose group is one exact product browses by its own shelf
+  // instead: canned & pantry keys `pantry:house:can:australian.diced.tomato`,
+  // so grouping on the group would give one shelf per item. The server maps
+  // both retailers' shelf names to one vocabulary (pantry/lexicon.js).
+  if (item.shelf) return item.shelf;
   const g = item.group;
   if (!g) return UNGROUPED;
   const meat = /^meat:([a-z0-9-]+)/.exec(g);

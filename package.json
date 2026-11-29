@@ -15,7 +15,7 @@
     "sync-data": "node --env-file-if-exists=.env server/scripts/sync-data.mjs",
     "pull-reports": "python data/scripts/pull_latest_reports.py",
     "fetch-abs": "node server/scripts/fetch-abs.mjs",
-    "test:server": "node --test \"server/*.test.mjs\" \"server/scripts/*.test.mjs\" \"server/data/*.test.mjs\" \"server/data/matching/*.test.mjs\" \"server/data/meat/*.test.mjs\" \"server/data/snacks/*.test.mjs\" \"server/data/season/*.test.mjs\" \"server/data/list/*.test.mjs\"",
+    "test:server": "node --test \"server/*.test.mjs\" \"server/scripts/*.test.mjs\" \"server/data/*.test.mjs\" \"server/data/matching/*.test.mjs\" \"server/data/meat/*.test.mjs\" \"server/data/snacks/*.test.mjs\" \"server/data/pantry/*.test.mjs\" \"server/data/season/*.test.mjs\" \"server/data/list/*.test.mjs\"",
     "matching-report": "node server/scripts/matching-report.mjs",
     "produce-names-report": "node server/scripts/produce-names-report.mjs",
     "unmatched-report": "node server/scripts/unmatched-by-subcategory.mjs"

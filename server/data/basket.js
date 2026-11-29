@@ -4,7 +4,7 @@
 export const CATEGORIES = [
   { id: 'vegetables', label: 'Fruit & vegetables', icon: '🥦', blurb: 'Fresh produce — the most volatile prices, hit hard by weather and floods.' },
   { id: 'meat', label: 'Meat & poultry', icon: '🍗', blurb: 'Chicken, beef and pork — steadily the biggest riser since 2014.' },
-  { id: 'canned', label: 'Canned & pantry', icon: '🥫', blurb: 'Long-life staples: tinned veg, beans, tuna.' },
+  { id: 'canned', label: 'Canned & pantry', icon: '🥫', blurb: 'Cans, jars and dry goods — the shelf-stable half of the shop. Own-label lines are compared across the two supermarkets; branded ones only against the same brand, in an identical pack.' },
   { id: 'snacks', label: 'Snacks & confectionery', icon: '🍫', blurb: 'Chips, biscuits, chocolate and lollies — cocoa costs sent these soaring.' },
   { id: 'staples', label: 'Everyday staples', icon: '🥛', blurb: 'Milk, bread, eggs, coffee — the headline cost-of-living basket.' },
 ]

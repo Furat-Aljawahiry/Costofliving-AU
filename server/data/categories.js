@@ -48,6 +48,46 @@ export const CATEGORIES = {
     nodes: { woolworths: ['1_717445A', '1-717445A'], coles: ['chips-chocolates-snacks'] },
     prefixes: ['snacks'],
   },
+  // Canned & pantry: cans, jars, dry goods, baking, herbs and spices, sauces,
+  // oils and spreads. Shelf-stable food, no drinks and no snacks — your
+  // ruling, 15 Nov (docs/PANTRY_PLAN.md §0).
+  //
+  // This is the first aisle crawled from MANY nodes per retailer rather than
+  // one. Woolworths' Pantry node alone reports 9,885 listings over 275 pages
+  // and Coles' 6,167 over 129 (data/PANTRY_DISCOVERY.md), against the 114
+  // pages of the snack crawl that already sat near the 900 s Lambda ceiling —
+  // so each sub-shelf is its own crawl, and all of them land in this one
+  // category. The excluded shelves (Tea & Coffee, Long Life Milk, Muesli Bars,
+  // Health Foods, International Foods) are simply not listed here; a row from
+  // one of them, if it is ever crawled, is `unknown:<id>` and stays hidden.
+  // Rows that reach us from an in-scope shelf but are out of scope by their
+  // subcategory are filtered again at the parser (pantry/lexicon.js).
+  // Published 29 Nov, after the review in docs/PANTRY_DATA_TODO.md: all 79
+  // compared own-label pairs and the 18 largest price gaps were read by hand.
+  // The open rulings there are about matches we MISS, not wrong ones.
+  pantry: {
+    slug: 'pantry', domain: 'pantry', public: true, label: 'Canned & pantry',
+    nodes: {
+      woolworths: [
+        '1_23C59D3', '1-23C59D3',   // Canned Food & Instant Meals
+        '1_B5F8608', '1-B5F8608',   // Pasta, Rice & Grains
+        '1_8458E3A', '1-8458E3A',   // Baking
+        '1_F779C5C', '1-F779C5C',   // Herbs & Spices
+        '1_F43CC25', '1-F43CC25',   // Condiments
+        '1_83608CE', '1-83608CE',   // Cooking Sauces & Recipe Bases
+        '1_E216643', '1-E216643',   // Oil & Vinegar
+        '1_C7A623D', '1-C7A623D',   // Breakfast & Spreads
+        '1_69A326C', '1-69A326C',   // Desserts
+        '1_39FD49C', '1-39FD49C',   // the Pantry parent, if it is ever crawled whole
+      ],
+      coles: [
+        'canned-food-soups-noodles', 'pasta-rice-legumes-grains', 'baking', 'herbs-spices',
+        'pickled-vegetables-condiments', 'sauces', 'oil', 'vinegar', 'stocks-gravy',
+        'breakfast', 'jams-honey-spreads', 'desserts', 'sugar', 'sweeteners', 'pantry',
+      ],
+    },
+    prefixes: ['pantry'],
+  },
 }
 
 // Files written before any of this existed are all Fruit & Veg.

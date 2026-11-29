@@ -21,6 +21,8 @@ import { bestBasisAcross, bestBasisOf, cheapestOn, priceOn, sharedBasis, basisLa
 import { buildMatchIndex, matchesFor, applyOverrides, matchingStatus, isRejected } from './matching/index.js'
 import { parseMeatName, meatSizeLabel } from './meat/names.js'
 import { parseSnackName, snackSizeLabel } from './snacks/names.js'
+import { parsePantryName } from './pantry/names.js'
+import { pantrySizeLabel } from './pantry/weights.js'
 import { categoryOf, domainOf, isPublicCategory, runKey } from './categories.js'
 import { dataDir, archive, syncPolicy } from '../config.js'
 
@@ -472,6 +474,23 @@ function ingestProduct(products, seenObs, r, file, dir) {
         multipack: parsed.count, imperfect: false,
         sizeLabel: snackSizeLabel(r.package_size_raw),
       })
+    } else if (p.domain === 'pantry') {
+      // Brand or own-label TIER, packed form, and every content word — the
+      // parts of "the same product from the same company, or both companies'
+      // own label" (pantry/names.js). The subcategory names the form when the
+      // product name does not, and is also what the scope filter reads: both
+      // retailers keep tea, coffee, long-life milk and snack bars inside their
+      // Pantry node, and this ruling excludes them.
+      const parsed = parsePantryName(r.product_name, {
+        ...ctx, retailer: r.retailer, brand: r.brand, isOrganic: bool(r.is_organic),
+        subcategory: `${r.subcategory_name || ''} ${r.sap_subcategory || ''} ${r.category_name || ''}`.trim(),
+      })
+      Object.assign(p, {
+        itemName: parsed.itemName, itemKey: parsed.itemKey, pantry: parsed,
+        packFormat: null, nameWeight: parsed.nameWeight, portion: null, sizeGrade: null,
+        multipack: parsed.count, imperfect: false,
+        sizeLabel: pantrySizeLabel(r.package_size_raw),
+      })
     } else {
       const parsed = parseProduceName(r.product_name, ctx)
       Object.assign(p, {
@@ -537,7 +556,18 @@ export function publicProduct(p) {
 // `prepared` rows (salad kits, cut fruit — 172 of them) are deliberately NOT
 // excluded here: they are a different question, still sold in the aisle, and
 // removing them is a bigger call than removing cut flowers.
+// Does this row belong on the aisle page its shelf was crawled for? (The name
+// predates the second category; it is asked of every aisle.)
+//
+// Produce says no to cut flowers and roasted cashews on the fruit & veg shelf.
+// Pantry says no to its `out_of_scope` rows for the same reason and by the same
+// ruling: tea, coffee, long-life milk and muesli bars sit INSIDE the retailers'
+// Pantry nodes, and "no drinks, no snacks" is what the aisle means (376 rows in
+// the 29 Nov capture). Meat's 190 `out_of_scope` rows are deliberately NOT
+// covered here — they have always been listed on the meat page, and taking
+// them off a published aisle is its own decision, not a side effect of this one.
 export const isProduceRow = (p) => p.kind !== 'non_produce'
+  && !(p.domain === 'pantry' && p.kind === 'out_of_scope')
 
 // The publish gate (categories.js). Every public query filters on this; the
 // review scripts pass `includeHidden` to see a category before it ships.
@@ -674,6 +704,13 @@ export function getItems({ retailer, includeNonProduce = false, includeHidden = 
       // retailers, which is what lets the category page browse by shelf.
       // null for a row the group rules could not place.
       group: lead.matchGroup || null,
+      // The shelf to browse this item under, where the aisle has one. Pantry
+      // needs it because its group is one exact product — grouping the page on
+      // that would give 6,679 shelves of one item each — and because the two
+      // retailers name their shelves differently (server/data/pantry/lexicon.js
+      // SHELF_FROM_SUBCATEGORY). Produce, meat and snacks browse by `group`
+      // and leave this null.
+      shelf: lead.pantry?.shelf || null,
       // Enough for a "CHEAPEST AT" badge per tile without N+1 requests. The
       // grid shows which retailers this item is matched to; the product page is
       // where the comparison itself is made.

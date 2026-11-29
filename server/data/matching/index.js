@@ -42,6 +42,8 @@ import { meatKeyFor } from '../meat/key.js'
 import { meatBasis, meatPackCompatible, meatPairOrder } from '../meat/weights.js'
 import { snackKeyFor } from '../snacks/key.js'
 import { snackBasis, snackPackCompatible, snackPairOrder } from '../snacks/weights.js'
+import { pantryKeyFor } from '../pantry/key.js'
+import { pantryBasis, pantryPackCompatible, pantryPairOrder } from '../pantry/weights.js'
 import { runKey } from '../categories.js'
 
 // The domains with their own parser and key (server/data/meat/, snacks/). Each
@@ -60,6 +62,17 @@ const DOMAIN_RULES = {
     prefix: 'snack:', keyFor: snackKeyFor, basis: snackBasis, pack: snackPackCompatible, pairOrder: snackPairOrder,
     noBasis: 'no shelf price on one side at capture — not compared',
     noKey: (p, retailer) => `no listing of this exact product (same brand, flavour and pack count) at ${retailer} in the latest capture — related lines shown, not compared`,
+  },
+  pantry: {
+    prefix: 'pantry:', keyFor: pantryKeyFor, basis: pantryBasis, pack: pantryPackCompatible, pairOrder: pantryPairOrder,
+    noBasis: 'no shelf price on one side at capture — not compared',
+    // The prose differs from snacks' because an own-label row says something
+    // snacks cannot: the two retailers' own labels DO match here, so "no
+    // counterpart" means neither the same maker nor the same own-label tier
+    // stocks it.
+    noKey: (p, retailer) => (p.pantry?.isHouseBrand
+      ? `no own-label equivalent of this at ${retailer} in the latest capture — related lines shown, not compared`
+      : `no listing of this exact product (same brand and variant) at ${retailer} in the latest capture — related lines shown, not compared`),
   },
 }
 export const rulesFor = (p) => DOMAIN_RULES[p?.domain] || null
@@ -217,6 +230,7 @@ export function buildMatchIndex(products, cheapestSets, liveRuns) {
     // comparable run-on-run whether or not another crawl was loaded alongside.
     meat: { rows: 0, keyed: 0, kinds: {} },
     snacks: { rows: 0, keyed: 0, kinds: {} },
+    pantry: { rows: 0, keyed: 0, kinds: {} },
   }
 
   for (const p of products.values()) {
@@ -436,9 +450,10 @@ export function withAlias(p, m) {
     && o.retailer === p.retailer && String(o.sku) === String(p.sku))
   if (!a) return m
   const parts = a.to.split(':')
-  // snack:<brand>:<form>:<tokens> — the group is the key itself.
+  // snack:<brand>:<form>:<tokens> and pantry:<brand>:<form>:<tokens> — the
+  // group is the key itself.
   // meat:<species>:<cut>[:attrs] — the group is the first three parts.
-  if (p.domain === 'snacks') return { ...m, key: a.to, group: a.to, variety: parts[3] || 'plain', aliased: a }
+  if (p.domain === 'snacks' || p.domain === 'pantry') return { ...m, key: a.to, group: a.to, variety: parts[3] || 'plain', aliased: a }
   return { ...m, key: a.to, group: parts.slice(0, 3).join(':'), variety: parts.slice(3).join(':') || 'plain', aliased: a }
 }
 

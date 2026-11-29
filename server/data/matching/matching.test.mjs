@@ -406,9 +406,13 @@ test('alias override: moves a meat SKU onto the reviewed key, only while it stil
   // Another SKU, or produce, is untouched.
   assert.equal(withAlias({ ...p, sku: 'nope' }, { key: a.matchKey }).key, a.matchKey)
   assert.equal(withAlias({ ...p, domain: 'produce' }, { key: a.matchKey }).key, a.matchKey)
-  // An alias moves a SKU within its own domain (meat or snacks), never across.
+  // An alias moves a SKU within its own domain (meat, snacks or pantry),
+  // never across, and every one carries the note and date that justify it.
   const domainOf = (k) => String(k).split(':')[0]
   for (const o of OVERRIDES.filter((x) => x.verdict === 'alias')) {
-    assert.ok(['meat', 'snack'].includes(domainOf(o.matchKey)) && domainOf(o.to) === domainOf(o.matchKey) && o.note && o.date, `alias ${o.sku} is complete`)
+    assert.ok(['meat', 'snack', 'pantry'].includes(domainOf(o.matchKey)) && domainOf(o.to) === domainOf(o.matchKey) && o.note && o.date, `alias ${o.sku} is complete`)
   }
+  // And no hole: a stray comma in the list reads as `undefined` to `find`,
+  // which crashed every matcher call the first time these were appended.
+  for (let i = 0; i < OVERRIDES.length; i++) assert.ok(i in OVERRIDES && OVERRIDES[i], `overrides[${i}] is a real entry`)
 })
