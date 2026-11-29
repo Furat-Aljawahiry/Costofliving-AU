@@ -400,3 +400,111 @@ variable "snacks_proxy_required" {
   type        = bool
   default     = true
 }
+
+# ----------------------------------------------------------------- pantry
+#
+# Canned & pantry. The first aisle crawled from MANY browse nodes per retailer
+# rather than one: Woolworths' Pantry node reports 9,885 listings over 275
+# pages and Coles' 6,167 over 129, and both hold shelves this aisle excludes
+# (tea and coffee, long-life milk, muesli bars, health foods). So each
+# retailer's run is a LIST of shelves, crawled back to back under ONE run id —
+# see `_targets` in index.py and data/PANTRY_DISCOVERY.md §2–3 for the targets
+# and their measured page counts.
+#
+# The in-scope shelves below are the ones measured on 29 Nov: 9 Woolworths
+# shelves (3,595 rows, ~107 pages) and 14 Coles shelves (3,490 rows, ~85
+# pages). International Foods is deliberately absent at both — 2,806 reported
+# rows that need the SKU-precedence rule first (docs/PANTRY_PLAN.md §6).
+
+variable "pantry_woolworths_output_prefix" {
+  description = "S3 key prefix for Woolworths pantry runs. The server maps the path segment to its category (server/data/categories.js)."
+  type        = string
+  default     = "reports/supermarkets/woolworths/pantry"
+}
+
+variable "pantry_coles_output_prefix" {
+  description = "S3 key prefix for Coles pantry runs."
+  type        = string
+  default     = "reports/supermarkets/coles/pantry"
+}
+
+variable "pantry_woolworths_targets" {
+  description = "Woolworths pantry shelves, crawled in one run. Node ids from GET /apis/ui/PiesCategoriesWithSpecials, 29 Nov 2026. Largest last, so a timeout loses the least."
+  type = list(object({
+    category = string
+    url      = string
+    name     = string
+  }))
+  default = [
+    { category = "1_69A326C", url = "/shop/browse/pantry/desserts", name = "Desserts" },
+    { category = "1_E216643", url = "/shop/browse/pantry/oil-vinegar", name = "Oil & Vinegar" },
+    { category = "1_B5F8608", url = "/shop/browse/pantry/pasta-rice-grains", name = "Pasta, Rice & Grains" },
+    { category = "1_F43CC25", url = "/shop/browse/pantry/condiments", name = "Condiments" },
+    { category = "1_C7A623D", url = "/shop/browse/pantry/breakfast-spreads", name = "Breakfast & Spreads" },
+    { category = "1_83608CE", url = "/shop/browse/pantry/cooking-sauces-recipe-bases", name = "Cooking Sauces & Recipe Bases" },
+    { category = "1_F779C5C", url = "/shop/browse/pantry/herbs-spices", name = "Herbs & Spices" },
+    { category = "1_23C59D3", url = "/shop/browse/pantry/canned-food-instant-meals", name = "Canned Food & Instant Meals" },
+    { category = "1_8458E3A", url = "/shop/browse/pantry/baking", name = "Baking" },
+  ]
+}
+
+variable "pantry_coles_targets" {
+  description = "Coles pantry shelves, crawled in one run. The browse path is the identifier. Largest last."
+  type = list(object({
+    category = string
+    url      = string
+    name     = string
+  }))
+  default = [
+    { category = "sugar", url = "/browse/pantry/sugar", name = "Sugar" },
+    { category = "sweeteners", url = "/browse/pantry/sweeteners", name = "Sweeteners" },
+    { category = "vinegar", url = "/browse/pantry/vinegar", name = "Vinegar" },
+    { category = "oil", url = "/browse/pantry/oil", name = "Oil" },
+    { category = "stocks-gravy", url = "/browse/pantry/stocks-gravy", name = "Stocks & Gravy" },
+    { category = "desserts", url = "/browse/pantry/desserts", name = "Desserts" },
+    { category = "jams-honey-spreads", url = "/browse/pantry/jams-honey-spreads", name = "Jams, Honey & Spreads" },
+    { category = "herbs-spices", url = "/browse/pantry/herbs-spices", name = "Herbs & Spices" },
+    { category = "pasta-rice-legumes-grains", url = "/browse/pantry/pasta-rice-legumes-grains", name = "Pasta, Rice, Legumes & Grains" },
+    { category = "breakfast", url = "/browse/pantry/breakfast", name = "Breakfast" },
+    { category = "pickled-vegetables-condiments", url = "/browse/pantry/pickled-vegetables-condiments", name = "Pickled Vegetables & Condiments" },
+    { category = "baking", url = "/browse/pantry/baking", name = "Baking" },
+    { category = "sauces", url = "/browse/pantry/sauces", name = "Sauces" },
+    { category = "canned-food-soups-noodles", url = "/browse/pantry/canned-food-soups-noodles", name = "Canned Food, Soups & Noodles" },
+  ]
+}
+
+variable "pantry_retailers" {
+  description = "Retailers a hand-run invoke with no event crawls. The schedules pass one retailer each (lambda_pantry.tf)."
+  type        = list(string)
+  default     = ["woolworths", "coles"]
+}
+
+variable "pantry_timeout" {
+  description = "Lambda timeout in seconds, for ONE retailer per scheduled invocation: ~107 Woolworths pages over 9 shelves, or ~85 Coles pages over 14, plus the gap between shelves. The 900 s ceiling is the reason the two retailers never share an invocation."
+  type        = number
+  default     = 900
+}
+
+variable "pantry_category_gap_ms" {
+  description = "Pause between shelves within one run. Coles served an interstitial to a rapid series of crawls from one address during the 29 Nov local run (data/PANTRY_DISCOVERY.md §6); a gap also lets each shelf open its own residential session."
+  type        = number
+  default     = 5000
+}
+
+variable "pantry_schedule_enabled" {
+  description = "Whether the daily pantry schedules are enabled."
+  type        = bool
+  default     = true
+}
+
+variable "pantry_proxy_enabled" {
+  description = "Whether the pantry function reads the shared proxy secret. Both retailers block direct AWS egress; leave this on."
+  type        = bool
+  default     = true
+}
+
+variable "pantry_proxy_required" {
+  description = "Fail rather than crawl direct from the AWS address when no proxy is configured."
+  type        = bool
+  default     = true
+}

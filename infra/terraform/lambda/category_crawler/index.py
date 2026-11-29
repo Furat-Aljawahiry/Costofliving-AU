@@ -52,6 +52,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 
 import coles
 import drift as drift_check
@@ -83,6 +84,10 @@ COMBINED_DATASET = "supermarkets.products"
 
 BUCKET = os.environ.get("OUTPUT_BUCKET")
 DELAY_MS = int(os.environ.get("PAGE_DELAY_MS", "700"))
+# Pause between SHELVES of a multi-shelf aisle (canned & pantry). Pages
+# inside a shelf are paced by PAGE_DELAY_MS; this is the gap before the next
+# shelf opens its own session.
+CATEGORY_GAP_MS = int(os.environ.get("CATEGORY_GAP_MS", "5000"))
 # Drift check (drift.py): this run's total_reported against the median of the
 # trailing complete runs, and its fulfilment store against theirs. A run that
 # fetched every product the API listed is "complete" even when the API listed
@@ -167,6 +172,109 @@ def _setting_present(name: str, retailer: str, single: bool, default=None):
     return default
 
 
+def _targets(retailer, event, single) -> list[dict]:
+    """The browse nodes this retailer's run covers, in crawl order.
+
+    One run = one capture = one CSV, whatever it took to collect it. Fruit &
+    Veg, meat and snacks are one node per retailer, so the singular
+    CATEGORY_ID / CATEGORY_URL / CATEGORY_NAME trio (or the event's `category`)
+    answers, and this returns a list of one — their behaviour is unchanged.
+
+    Canned & pantry cannot be one node: Woolworths reports 9,885 listings over
+    275 pages under Pantry and Coles 6,167 over 129, and the excluded shelves
+    (tea and coffee, long-life milk, muesli bars) sit INSIDE those nodes
+    (data/PANTRY_DISCOVERY.md). So the aisle is a LIST of shelves, passed as
+    JSON in <RETAILER>_CATEGORY_TARGETS:
+
+        [{"category": "1_23C59D3",
+          "url": "/shop/browse/pantry/canned-food-instant-meals",
+          "name": "Canned Food & Instant Meals"}, ...]
+
+    They must share one run_id and one CSV, because the server's unit of
+    capture is a run: it treats two runs of the same retailer and category
+    inside an hour as one capture photographed twice and keeps only one, so a
+    run per shelf would silently publish one shelf
+    (server/data/observations.js collapseRuns; docs/PANTRY_DATA_TODO.md).
+    """
+    ev = event if single else {}
+    raw = ev.get("categories") or _setting("CATEGORY_TARGETS", retailer.RETAILER, single)
+    if raw:
+        targets = json.loads(raw) if isinstance(raw, str) else list(raw)
+        out = []
+        for t in targets:
+            missing = [k for k in ("category", "url", "name") if not t.get(k)]
+            if missing:
+                raise RuntimeError(f"category target {t!r} is missing {missing}")
+            out.append({"category": t["category"], "url": t["url"], "name": t["name"]})
+        if not out:
+            raise RuntimeError("CATEGORY_TARGETS is empty; remove it or give it a shelf")
+        return out
+    return [{
+        "category": ev.get("category") or _setting("CATEGORY_ID", retailer.RETAILER, single) or retailer.DEFAULTS["category"],
+        "url": ev.get("url") or _setting("CATEGORY_URL", retailer.RETAILER, single) or retailer.DEFAULTS["url"],
+        "name": ev.get("name") or _setting("CATEGORY_NAME", retailer.RETAILER, single) or retailer.DEFAULTS["name"],
+    }]
+
+
+def _merge_manifests(parts: list[dict]) -> dict:
+    """Several shelves' manifests as the ONE manifest of one capture.
+
+    Written so a reader can still see each shelf: `requested_nodes` lists them
+    all (the field was always a list), `shelves` carries each one's own counts
+    and status, and the top-level counts are their sum. Status is `complete`
+    only when every shelf was — one short shelf makes the run partial, so no
+    _SUCCESS is written and consumers skip it, exactly as a short single-node
+    crawl behaves today.
+    """
+    if len(parts) == 1:
+        return parts[0]
+
+    merged = dict(parts[0])
+    merged["status"] = "complete" if all(p["status"] == "complete" for p in parts) else "partial"
+    merged["finished_at_utc"] = parts[-1]["finished_at_utc"]
+    merged["requested_nodes"] = [n for p in parts for n in p["requested_nodes"]]
+
+    counts: dict[str, int | None] = {}
+    for p in parts:
+        for k, v in p["counts"].items():
+            if v is None:
+                counts.setdefault(k, None)
+            elif isinstance(v, (int, float)):
+                counts[k] = (counts.get(k) or 0) + v
+    merged["counts"] = counts
+    merged["errors"] = [
+        {**e, "node_id": p["requested_nodes"][0]["node_id"]}
+        for p in parts for e in p["errors"]
+    ]
+
+    # Capture context is per session, and there is one session per shelf. The
+    # fields that can legitimately differ are the ones a reader must not be
+    # told a single value for: the exit IP and the store the range came from.
+    ctx = dict(parts[0]["capture_context"])
+    stores: dict[str, int] = {}
+    for p in parts:
+        for sid, n in (p["capture_context"].get("store_ids_seen") or {}).items():
+            stores[sid] = stores.get(sid, 0) + n
+    if stores:
+        ctx["store_ids_seen"] = dict(sorted(stores.items()))
+        # The store this capture is MOSTLY from, which is what drift.py checks
+        # against WOOLWORTHS_EXPECTED_STORE_ID.
+        ctx["store_id"] = max(stores.items(), key=lambda kv: kv[1])[0]
+    ips = sorted({p["capture_context"].get("exit_ip", "") for p in parts} - {""})
+    ctx["exit_ip"] = ips[0] if len(ips) == 1 else ",".join(ips)
+    merged["capture_context"] = ctx
+
+    merged["shelves"] = [{
+        "node_id": p["requested_nodes"][0]["node_id"],
+        "name": p["requested_nodes"][0]["name"],
+        "status": p["status"],
+        "counts": p["counts"],
+        "store_id": p["capture_context"].get("store_id", ""),
+        "errors": len(p["errors"]),
+    } for p in parts]
+    return merged
+
+
 def _s3_put(bucket: str, key: str, body: str, content_type: str):
     return _s3_client().put_object(
         Bucket=bucket, Key=key, Body=body.encode("utf-8"), ContentType=content_type
@@ -212,43 +320,78 @@ def _run_one(retailer, event, put, bucket, run_id, delay_ms, resolved_proxy, pro
 
     # Event-level target overrides address ONE category, so they only make sense
     # when one retailer is being crawled: a Woolworths node id means nothing to
-    # Coles, whose identifier is the browse path.
-    ev = event if single else {}
-    category = ev.get("category") or _setting("CATEGORY_ID", slug, single) or retailer.DEFAULTS["category"]
-    url = ev.get("url") or _setting("CATEGORY_URL", slug, single) or retailer.DEFAULTS["url"]
-    name = ev.get("name") or _setting("CATEGORY_NAME", slug, single) or retailer.DEFAULTS["name"]
+    # Coles, whose identifier is the browse path. `_targets` also reads the
+    # several-shelves form that canned & pantry needs.
+    targets = _targets(retailer, event, single)
 
     if delay_ms is None:
         per_retailer = _setting("PAGE_DELAY_MS", slug, single)
         delay_ms = int(per_retailer) if per_retailer else DELAY_MS
+    gap_ms = int(_setting("CATEGORY_GAP_MS", slug, single, str(CATEGORY_GAP_MS)))
 
     captured_at = utc_now_iso()
 
     print(json.dumps({
         "msg": "crawl.start", "runId": run_id, "retailer": slug,
-        "category": category, "name": name, "bucket": bucket, "prefix": prefix,
+        "category": targets[0]["category"], "name": targets[0]["name"],
+        "shelves": [t["category"] for t in targets],
+        "bucket": bucket, "prefix": prefix,
         "egress": f"{resolved_proxy.host}:{resolved_proxy.port}" if resolved_proxy else "direct",
     }))
 
-    rows, manifest = crawl_category(
-        retailer,
-        category=category, url=url, name=name,
-        postcode=postcode,
-        run_id=run_id, captured_at=captured_at,
-        delay_ms=delay_ms,
-        # 0 means every page, which is the point of the daily run. maxPages is
-        # for hand invocations and for the test harness.
-        max_pages=event.get("maxPages") or 0,
-        proxy=resolved_proxy,
-        probe=PROBE if probe is None else probe,
-        log=lambda m: print(f"  [{slug}] {m}"),
-    )
+    # One capture, collected shelf by shelf. Rows are deduplicated by SKU
+    # across shelves: both retailers list a product on more than one shelf, and
+    # it is one product. First shelf wins, so `source_category_id` records where
+    # it was first seen — the same rule the server applies when a SKU turns up
+    # in two crawled categories (observations.js).
+    seen: dict[str, dict] = {}
+    parts: list[dict] = []
+    for i, t in enumerate(targets):
+        if i and gap_ms:
+            # A gap between shelves. Coles serves an interstitial to a rapid
+            # series of crawls from one address — it took out 11 of 14 shelves
+            # on the 29 Nov local run (data/PANTRY_DISCOVERY.md §6) — and a
+            # sticky residential session per shelf reads more like a shopper.
+            time.sleep(gap_ms / 1000)
+        shelf_rows, shelf_manifest = crawl_category(
+            retailer,
+            category=t["category"], url=t["url"], name=t["name"],
+            postcode=postcode,
+            run_id=run_id, captured_at=captured_at,
+            delay_ms=delay_ms,
+            # 0 means every page, which is the point of the daily run. maxPages is
+            # for hand invocations and for the test harness.
+            max_pages=event.get("maxPages") or 0,
+            proxy=resolved_proxy,
+            probe=(PROBE if probe is None else probe) and i == 0,
+            log=lambda m, t=t: print(f"  [{slug}] [{t['name']}] {m}"),
+        )
+        parts.append(shelf_manifest)
+        dupes = 0
+        for r in shelf_rows:
+            key = r["retailer_sku"]
+            if key in seen:
+                dupes += 1
+                continue
+            seen[key] = r
+        if len(targets) > 1:
+            print(json.dumps({
+                "msg": "shelf.done", "runId": run_id, "retailer": slug,
+                "node": t["category"], "name": t["name"], "status": shelf_manifest["status"],
+                "rows": len(shelf_rows), "duplicateSkusDropped": dupes,
+                "reported": shelf_manifest["counts"]["total_reported"],
+            }))
+
+    rows = [seen[k] for k in sorted(seen)]
+    manifest = _merge_manifests(parts)
+    manifest["counts"]["rows_written"] = len(rows)
 
     if not rows:
         # Nothing usable: do not write _SUCCESS, and fail loudly so the alarm fires.
         print(json.dumps({"msg": "crawl.empty", "runId": run_id, "retailer": slug,
                           "manifest": manifest}))
-        raise RuntimeError(f"crawl produced 0 rows for {name} ({category}) at {slug}")
+        names = ", ".join(f"{t['name']} ({t['category']})" for t in targets)
+        raise RuntimeError(f"crawl produced 0 rows for {names} at {slug}")
 
     # Derived report: cheapest buyable line per sap_subcategory (spec 3.3).
     # Built from the same in-memory rows as the raw CSV, so the two can never

@@ -11,6 +11,7 @@ notably that a blocked Coles does not cost us the Woolworths data.
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 
@@ -247,6 +248,125 @@ checks["a short crawl withholds every _SUCCESS"] = not any(
     k.endswith("_SUCCESS") for k in store4
 )
 checks["a short crawl reports partial"] = res4["status"] == "partial"
+
+# ------------------------------------------------------- several shelves, one run
+#
+# Canned & pantry is many browse nodes per retailer, and they MUST land in one
+# run: the server treats two runs of the same retailer and category inside an
+# hour as one capture photographed twice and keeps only one, so a run per shelf
+# would publish one shelf (observations.js collapseRuns).
+
+PANTRY_TARGETS = [
+    {"category": "1_23C59D3", "url": "/shop/browse/pantry/canned-food-instant-meals", "name": "Canned Food & Instant Meals"},
+    {"category": "1_B5F8608", "url": "/shop/browse/pantry/pasta-rice-grains", "name": "Pasta, Rice & Grains"},
+    {"category": "1_E216643", "url": "/shop/browse/pantry/oil-vinegar", "name": "Oil & Vinegar"},
+]
+
+
+def fake_shelf_crawl(partial_node=None, repeat_sku=False):
+    """A crawler whose rows and manifest differ per shelf."""
+
+    def crawl(retailer, **kw):
+        calls.append({"retailer": retailer.RETAILER, **kw})
+        slug, node = retailer.RETAILER, kw["category"]
+        n = PANTRY_TARGETS.index({"category": node, "url": kw["url"], "name": kw["name"]})
+        # Shelf 2 re-lists shelf 1's first SKU when asked: one product on two
+        # shelves is still one product.
+        skus = [f"{slug}-{node}-{i}" for i in range(2)]
+        if repeat_sku and n == 1:
+            skus[0] = f"{slug}-{PANTRY_TARGETS[0]['category']}-0"
+        rows = [_row(slug, s, "CANNED", 3.0, 4.0) for s in skus]
+        for r in rows:
+            r["source_category_id"] = node
+        manifest = {
+            "status": "partial" if node == partial_node else "complete",
+            "started_at_utc": "2026-11-29T01:00:00Z",
+            "finished_at_utc": f"2026-11-29T01:0{n + 1}:00Z",
+            "capture_context": {
+                "price_basis": "online", "egress": "direct", "exit_ip": "",
+                "store_id": "1101" if n < 2 else "1100",
+                "store_ids_seen": {"1101": 10} if n < 2 else {"1100": 4},
+            },
+            "requested_nodes": [{"node_id": node, "name": kw["name"]}],
+            "counts": {
+                "total_reported": 2, "pages_fetched": 1 + n,
+                "proxy_rotations": 0, "sponsored_duplicates_dropped": 0,
+                "rows_written": len(rows),
+            },
+            "errors": [] if node != partial_node else [{"page": 2, "error": "HTTP 403"}],
+        }
+        return rows, manifest
+
+    return crawl
+
+
+PANTRY_ENV = {
+    "RETAILERS": "woolworths",
+    "WOOLWORTHS_CATEGORY_TARGETS": json.dumps(PANTRY_TARGETS),
+    "WOOLWORTHS_OUTPUT_PREFIX": "reports/supermarkets/woolworths/pantry",
+}
+
+index.crawl_category = fake_shelf_crawl()
+calls.clear()
+res5, store5 = collect({}, PANTRY_ENV)
+
+checks["every shelf of the aisle is crawled, in order"] = [c["category"] for c in calls] == [
+    t["category"] for t in PANTRY_TARGETS
+]
+checks["the shelves land in ONE csv under ONE run id"] = (
+    len([k for k in store5 if k.endswith(".csv") and "cheapest" not in k]) == 1
+    and all(res5["runId"] in k for k in store5)
+)
+checks["the aisle writes its four artefacts, not four per shelf"] = len(store5) == 4
+checks["every shelf's rows are in it"] = res5["rows"] == 6
+checks["the manifest lists every node"] = [
+    n["node_id"] for n in json.loads(store5[next(k for k in store5 if k.endswith(".manifest.json"))])["requested_nodes"]
+] == [t["category"] for t in PANTRY_TARGETS]
+
+_m5 = json.loads(store5[next(k for k in store5 if k.endswith(".manifest.json"))])
+checks["counts are the sum of the shelves'"] = (
+    _m5["counts"]["total_reported"] == 6 and _m5["counts"]["pages_fetched"] == 6
+)
+checks["each shelf keeps its own counts under `shelves`"] = (
+    [s["node_id"] for s in _m5["shelves"]] == [t["category"] for t in PANTRY_TARGETS]
+)
+checks["the store is the one most of the capture came from"] = (
+    _m5["capture_context"]["store_id"] == "1101"
+    and _m5["capture_context"]["store_ids_seen"] == {"1100": 4, "1101": 20}
+)
+checks["a complete aisle earns its _SUCCESS"] = any(k.endswith("_SUCCESS") for k in store5)
+
+# One short shelf makes the whole capture partial: a consumer must skip it
+# rather than read an aisle with a shelf missing.
+index.crawl_category = fake_shelf_crawl(partial_node="1_B5F8608")
+res6, store6 = collect({}, PANTRY_ENV)
+checks["one short shelf makes the aisle partial"] = res6["status"] == "partial"
+checks["a partial aisle writes no _SUCCESS"] = not any(k.endswith("_SUCCESS") for k in store6)
+_m6 = json.loads(store6[next(k for k in store6 if k.endswith(".manifest.json"))])
+checks["the short shelf is named in the errors"] = (
+    _m6["errors"] and _m6["errors"][0]["node_id"] == "1_B5F8608"
+)
+
+# A product listed on two shelves is one product.
+index.crawl_category = fake_shelf_crawl(repeat_sku=True)
+res7, store7 = collect({}, PANTRY_ENV)
+checks["a SKU on two shelves is written once"] = res7["rows"] == 5
+
+# A malformed target is a configuration error, and it fails before any request.
+index.crawl_category = fake_shelf_crawl()
+res8, _ = collect({}, {**PANTRY_ENV, "WOOLWORTHS_CATEGORY_TARGETS": json.dumps(
+    [{"category": "1_23C59D3", "name": "no url"}])}, raises=True)
+checks["a target missing its url is refused"] = isinstance(res8, RuntimeError) and "url" in str(res8)
+
+# And the single-node aisles are untouched by all of this.
+index.crawl_category = fake_crawl()
+calls.clear()
+res9, store9 = collect({}, {"RETAILERS": "coles"})
+checks["a single-node aisle still takes the singular settings"] = (
+    len(calls) == 1 and calls[0]["url"] == "/browse/fruit-vegetables"
+)
+_m9 = json.loads(store9[next(k for k in store9 if k.endswith(".manifest.json"))])
+checks["a single-node manifest gains no shelves block"] = "shelves" not in _m9
 
 index.crawl_category = _real_crawl
 

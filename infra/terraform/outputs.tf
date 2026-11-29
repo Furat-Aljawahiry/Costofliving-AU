@@ -77,3 +77,21 @@ output "snacks_invoke_command" {
   description = "Run one retailer's snack capture by hand (swap woolworths for coles)"
   value       = "aws lambda invoke --function-name ${aws_lambda_function.snacks_category.function_name} --cli-binary-format raw-in-base64-out --payload '{\"retailer\":\"woolworths\"}' --cli-read-timeout 950 --region ${var.aws_region} out.json && cat out.json"
 }
+
+output "pantry_category_function" {
+  description = "The Canned & Pantry crawler (one retailer per scheduled run, every in-scope shelf in one capture)"
+  value       = aws_lambda_function.pantry_category.function_name
+}
+
+output "pantry_invoke_command" {
+  description = "Run one retailer's pantry capture by hand (swap woolworths for coles)"
+  value       = "aws lambda invoke --function-name ${aws_lambda_function.pantry_category.function_name} --cli-binary-format raw-in-base64-out --payload '{\"retailer\":\"woolworths\"}' --cli-read-timeout 950 --region ${var.aws_region} out.json && cat out.json"
+}
+
+output "pantry_output_paths" {
+  description = "Where the pantry captures land, one prefix per retailer"
+  value = [
+    "s3://${aws_s3_bucket.data.id}/${var.pantry_woolworths_output_prefix}/",
+    "s3://${aws_s3_bucket.data.id}/${var.pantry_coles_output_prefix}/",
+  ]
+}
