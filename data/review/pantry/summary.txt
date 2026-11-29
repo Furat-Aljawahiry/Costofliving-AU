@@ -1,0 +1,61 @@
+CANNED & PANTRY — MATCH REVIEW
+========================================
+
+data dir     c:\Users\furat\Documents\GitHub\costofliving-au\data\out
+products     7061  (coles 3480, woolworths 3581)
+captured     2026-11-29T02:31, 2026-11-29T02:43
+
+MATCHING  (same maker — or both own labels of one tier — and every product word)
+  match keys at both retailers   1174
+  SKU pairs under those keys     2002
+    comparable (identical pack, per pack)   1149
+    shown, not compared            853
+  coles        1419 of 3253 in-scope products share a key; 1139 are compared in an identical pack (35%)
+               own label: 125 of 508 compared (25%) — the 15 Nov ruling
+               out of scope (drinks, snacks, supplements): 227 of 3480 crawled
+  woolworths   1441 of 3421 in-scope products share a key; 1138 are compared in an identical pack (33%)
+               own label: 125 of 555 compared (23%) — the 15 Nov ruling
+               out of scope (drinks, snacks, supplements): 160 of 3581 crawled
+
+WHY THE REST ARE NOT MATCHED
+  OWN_LABEL_NEAR_MISS        307   own label, same tier, form and pack at the other retailer; only the words differ — READ FIRST: this is where the own-label ruling wins or loses matches
+  NEAR_MISS                  1190  same brand, form, count and pack at the other retailer; only the words differ — a missed synonym, or a genuinely different product
+  OWN_LABEL_NOT_AT_COLES     170   Coles has own label of this tier, but nothing with these words in this form and pack
+  OWN_LABEL_NOT_AT_WOOLWORTH 147   Woolworths has own label of this tier, but nothing with these words in this form and pack
+  NOT_AT_COLES               570   the brand is at Coles, but no listing with this variant, form, count and pack
+  NOT_AT_WOOLWORTHS          433   the brand is at Woolworths, but no listing with this variant, form, count and pack
+  OWN_LABEL_TIER_ONLY_AT_COL 11    Coles runs this own-label tier; Woolworths has no comparable range (in this capture)
+  OWN_LABEL_TIER_ONLY_AT_WOO 0     Woolworths runs this own-label tier; Coles has no comparable range (in this capture)
+  BRAND_ONLY_AT_COLES        561   Coles stocks this brand; Woolworths does not (in this capture)
+  BRAND_ONLY_AT_WOOLWORTHS   425   Woolworths stocks this brand; Coles does not (in this capture)
+  UNPARSED                   11    no brand, or no product word left after the lexicon — refused rather than guessed
+  OUT_OF_SCOPE               376   a drink, a snack or a supplement on an in-scope shelf — carried, never keyed, never published (your ruling, 15 Nov)
+
+NOT-COMPARED REASONS (matched pairs)
+  603   N vs N — a different pack size of the same product; shown, not compared
+  77    a N-pack vs a single pack — a different pack of the same product; shown, not compared
+  72    a single pack vs a N-pack — a different pack of the same product; shown, not compared
+  33    N-pack vs N-pack — a different pack of the same product; shown, not compared
+  30    this line was listed as unavailable at capture
+  21    this listing's unit price disagrees with its price ÷ pack weight by N — not compared
+  17    no shelf price on one side at capture — not compared
+
+BY FORM  (products / share a key / compared)
+  dry              2693  1095  909
+  can              1636  801   581
+  jar              1297  497   404
+  bottle           825   339   286
+  (none)           338   20    15
+  pouch            272   108   82
+
+FORM SOURCE x RETAILER
+  coles        {"subcategory":3209,"name":242,"none":8,"token":21}
+  woolworths   {"none":330,"subcategory":2993,"name":244,"token":14}
+
+HOW THE WEIGHT WAS STATED x RETAILER
+  coles        {"package":3429,"name":9,"none":36,"implied":6}
+  woolworths   {"package":3494,"none":26,"implied":61}
+
+WEIGHT / PRICE FLAGS  (per-kg recomputed from price ÷ stated weight)
+  coles        {"ok":3418,"CUP_MISMATCH":16,"NO_WEIGHT":36,"CUP_DRIFT":10}
+  woolworths   {"ok":3535,"NO_WEIGHT":26,"CUP_MISMATCH":7,"CUP_DRIFT":13}
