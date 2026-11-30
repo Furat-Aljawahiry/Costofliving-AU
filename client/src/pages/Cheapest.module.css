@@ -34,7 +34,12 @@
 .winner .cellPrice { color: var(--cheap); }
 .cellNote { font-family: var(--mono); font-size: 10px; color: var(--muted); }
 .cellEmpty { display: flex; align-items: center; justify-content: center; padding: 18px; }
-.rule { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.rule { font-family: var(--mono); font-size: 11px; line-height: 1.6; color: var(--muted); }
+/* A caveat on a published number gets the accent, not fine print. */
+.caveat {
+  font-family: var(--mono); font-size: 12px; line-height: 1.6;
+  color: var(--accent); font-weight: 700; max-width: 640px;
+}
 
 @media (max-width: 720px) {
   .title { font-size: 44px; }

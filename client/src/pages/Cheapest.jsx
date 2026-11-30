@@ -4,7 +4,8 @@ import Masthead from "../components/Masthead";
 import Footer from "../components/Footer";
 import NotWired from "../components/NotWired";
 import { STORE_LABEL, STORE_COLOUR, money, formatUnitBasis, fmtDate } from "../lib/format";
-import { buildWall, groupLabel } from "../lib/cheapest";
+import { buildWall, groupLabel, partialNote } from "../lib/cheapest";
+import { byBasisUnitPrice } from "../lib/unit";
 import styles from "./Cheapest.module.css";
 
 /**
@@ -25,13 +26,17 @@ export default function Cheapest({ status }) {
   }, []);
 
   const wall = useMemo(() => (sets ? buildWall(sets) : null), [sets]);
+  const partial = useMemo(() => (wall ? partialNote(status, wall.retailers) : null), [status, wall]);
 
   const rows = useMemo(() => {
     if (!wall) return [];
     let r = wall.groups.map((w) => ({ winner: w, others: Object.values(wall.byStore[w.canonicalGroup] || {}).filter((x) => x !== w) }));
     if (store) r = r.filter((x) => x.winner.retailer === store);
     if (sort === "name") r.sort((a, b) => a.winner.canonicalGroup.localeCompare(b.winner.canonicalGroup));
-    if (sort === "price") r.sort((a, b) => a.winner.unitPrice - b.winner.unitPrice);
+    // Per-unit ordering groups by basis first: a $/kg line and a $/ea line are
+    // not two points on one ladder, so comparing the raw numbers put whichever
+    // basis happened to be small on top.
+    if (sort === "price") r.sort(byBasisUnitPrice((x) => x.winner));
     return r; // default: most candidate lines first, as buildWall sorts
   }, [wall, sort, store]);
 
@@ -43,8 +48,17 @@ export default function Cheapest({ status }) {
         <p className={styles.kicker}>LIVE SHELF READOUT{wall?.capturedAt ? ` · CAPTURED ${fmtDate(wall.capturedAt, { time: true }).toUpperCase()}` : ""}</p>
         <h1 className={styles.title}>Cheapest today</h1>
         <p className={styles.blurb}>
-          {wall ? `${wall.groups.length} produce groups` : "…"} · the cheapest line per group across {wall ? wall.retailers.map((r) => STORE_LABEL[r]).join(" and ") : "the stores"}, compared on unit price, from the latest complete crawl. Organic, prepared and unavailable lines are left out.
+          {wall ? `${wall.groups.length} produce groups` : "…"} · the cheapest line per group across {wall ? wall.retailers.map((r) => STORE_LABEL[r]).join(" and ") : "the stores"}, compared on unit price, from each retailer's latest crawl. Organic, prepared and unavailable lines are left out.
         </p>
+        {/* Named, not buried: a group whose winner came from an unfinished
+            crawl may be missing the line that would actually have won. */}
+        {partial && (
+          <p className={styles.caveat}>
+            {partial.retailers.map((r) => STORE_LABEL[r]).join(" and ")}{" "}
+            {partial.retailers.length === 1 ? "was" : "were"} captured by a run that did not finish.
+            Whatever the crawl never reached is not in this comparison.
+          </p>
+        )}
       </section>
 
       <section className={styles.body}>

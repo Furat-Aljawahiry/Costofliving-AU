@@ -45,7 +45,7 @@ export default function List({ status }) {
 
   if (!lines.length) return (
     <>
-      <Masthead productCount={status?.products} />
+      <Masthead productCount={status?.productCount} />
       <main className={styles.wrap}>
         <h1 className={styles.h1}>Your list</h1>
         <p className={styles.empty}>
@@ -59,7 +59,7 @@ export default function List({ status }) {
 
   return (
     <>
-      <Masthead productCount={status?.products} />
+      <Masthead productCount={status?.productCount} />
       <main className={styles.wrap}>
         <h1 className={styles.h1}>Your list</h1>
         <p className={styles.sub}>

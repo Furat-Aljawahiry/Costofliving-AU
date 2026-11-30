@@ -6,7 +6,8 @@ import NotWired from "../components/NotWired";
 import IndexChart from "../components/IndexChart";
 import { STORE_LABEL, STORE_COLOUR, money, formatUnitBasis, fmtDate, pct } from "../lib/format";
 import { CATEGORY_COPY, CRAWLED } from "../lib/categories";
-import { buildWall, groupLabel } from "../lib/cheapest";
+import { buildWall, groupLabel, partialNote } from "../lib/cheapest";
+import { normaliseUnitPrice } from "../lib/unit";
 import { periodLabel, latest, fmtYoy, CAPTURES_START } from "../lib/abs";
 import styles from "./Home.module.css";
 
@@ -21,12 +22,14 @@ import styles from "./Home.module.css";
 const IMG = (f) => `/images/home/${f}`;
 
 // Bento layout from the frame: `span` is a fixed flex-basis in px, null flexes.
+// Intrinsic pixel size travels with each tile so the browser knows the aspect
+// ratio before the bytes arrive.
 const TILE_ART = {
-  vegetables: { field: "#c8d49a", image: "cat-vegetables.png" },
-  meat:       { field: "#e9b7a8", image: "cat-meat.png" },
-  canned:     { field: "#d7c9a7", image: "cat-canned.png" },
-  snacks:     { field: "#f0cf72", image: "cat-snacks.png" },
-  staples:    { field: "#c5d8d9", image: "cat-staples.png" },
+  vegetables: { field: "#c8d49a", image: "cat-vegetables.png", w: 1536, h: 672 },
+  meat:       { field: "#e9b7a8", image: "cat-meat.png", w: 1536, h: 672 },
+  canned:     { field: "#d7c9a7", image: "cat-canned.png", w: 1248, h: 832 },
+  snacks:     { field: "#f0cf72", image: "cat-snacks.png", w: 1536, h: 672 },
+  staples:    { field: "#c5d8d9", image: "cat-staples.png", w: 1536, h: 672 },
 };
 const BENTO_ROWS = [
   { height: 470, tiles: [{ id: "vegetables", span: 760 }, { id: "meat", span: null }] },
@@ -72,6 +75,8 @@ export default function Home({ status }) {
 
   const wall = useMemo(() => (cheapest ? buildWall(cheapest) : null), [cheapest]);
   const hero = wall?.byGroup.potatoes || null;
+  // Which retailers' cheapest file came from an unfinished run, per /api/status.
+  const partial = useMemo(() => (wall ? partialNote(status, wall.retailers) : null), [status, wall]);
 
   // The ticket's delta is real: this SKU's latest price vs our first capture of it.
   useEffect(() => {
@@ -81,11 +86,22 @@ export default function Home({ status }) {
     return () => { alive = false; };
   }, [hero?.retailer, hero?.sku]);
 
+  // The ticket shows a UNIT price, so its delta is a unit-price delta. It used
+  // to compare `o.price`, the pack price, under a "$x.xx/kg" headline — two
+  // different quantities stacked as if one explained the other. On a site that
+  // tracks shrinkflation that is the one mistake we cannot make: a pack that
+  // shrank would have read as a price fall.
   const heroDelta = useMemo(() => {
-    const obs = heroProduct?.observations?.filter((o) => o.price != null);
-    if (!obs || obs.length < 2) return null;
-    return { pct: pct(obs[0].price, obs[obs.length - 1].price), since: obs[0].capturedAt };
-  }, [heroProduct]);
+    if (!hero || !heroProduct?.observations) return null;
+    const on = (o) => {
+      const n = normaliseUnitPrice(o);
+      return n.family && n.family === hero.unitBasis?.toLowerCase() ? n.value : null;
+    };
+    const obs = heroProduct.observations.filter((o) => on(o) != null);
+    if (obs.length < 2) return null;
+    const from = obs[0], to = obs[obs.length - 1];
+    return { pct: pct(on(from), on(to)), since: from.capturedAt };
+  }, [heroProduct, hero?.unitBasis]);
 
   return (
     <div className={styles.page}>
@@ -100,7 +116,10 @@ export default function Home({ status }) {
             <p className={styles.heroLede}>Every price, every week, from Woolworths and Coles. Recorded so you can check.</p>
           </div>
           <div className={styles.heroImage}>
-            <img src={IMG("hero-potato.png")} alt="A brushed potato, larger than life" />
+            {/* The largest thing on first paint, so it is fetched eagerly and
+                at priority while everything below the fold waits. */}
+            <img src={IMG("hero-potato.png")} alt="A brushed potato, larger than life"
+                 width="1152" height="896" fetchpriority="high" decoding="async" />
             {hero ? (
               <a href={`#/product/${hero.retailer}/${hero.sku}`} className={styles.ticket}>
                 <div className={styles.ticketHead}>
@@ -114,7 +133,8 @@ export default function Home({ status }) {
                     : heroDelta.pct === 0 ? `unchanged since ${fmtDate(heroDelta.since)}`
                     : `${heroDelta.pct < 0 ? "↓" : "↑"}${Math.abs(heroDelta.pct)}% vs ${fmtDate(heroDelta.since)}`}
                 </div>
-                <img src={IMG("barcode.png")} alt="" className={styles.barcode} />
+                <img src={IMG("barcode.png")} alt="" className={styles.barcode}
+                     width="1536" height="672" loading="lazy" decoding="async" />
               </a>
             ) : (
               <div className={styles.ticketMissing}>
@@ -180,7 +200,11 @@ export default function Home({ status }) {
                 return (
                   <a key={id} href={`#/category/${id}`} className={styles.tile}
                      style={{ background: art.field, flex: span ? `0 0 ${span}px` : "1 1 0" }}>
-                    <div className={styles.tileImage}><img src={IMG(art.image)} alt="" /></div>
+                    {/* Every tile sits below the fold, so none of them competes
+                        with the hero for the first paint. */}
+                    <div className={styles.tileImage}>
+                      <img src={IMG(art.image)} alt="" width={art.w} height={art.h} loading="lazy" decoding="async" />
+                    </div>
                     <div className={styles.tileDetails}>
                       <div className={styles.tileTitleRow}>
                         <h3>{copy.label}</h3>
@@ -235,7 +259,25 @@ export default function Home({ status }) {
             ))}
           </div>
         )}
-        {wall && <p className={styles.rule}>Selection rule: {wall.selectionRule?.replace(/_/g, " ")}. Compared on unit price across {wall.retailers.map((r) => STORE_LABEL[r]).join(" and ")}.</p>}
+        {wall && (
+          <p className={styles.rule}>
+            Selection rule: {wall.selectionRule?.replace(/_/g, " ")}. Compared on unit price across{" "}
+            {wall.retailers.map((r) => STORE_LABEL[r]).join(" and ")}.
+            {/* The server flags which retailers' cheapest file came from a run
+                that did not finish. A partial shelf can be missing the real
+                winner, so the claim says so instead of standing bare. */}
+            {partial && (
+              <>
+                {" "}
+                <span className={styles.caveat}>
+                  {partial.retailers.map((r) => STORE_LABEL[r]).join(" and ")}{" "}
+                  {partial.retailers.length === 1 ? "is" : "are"} from a capture that did not finish —
+                  lines the crawl never reached cannot win here.
+                </span>
+              </>
+            )}
+          </p>
+        )}
       </section>
 
       {/* Findings */}

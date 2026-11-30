@@ -41,6 +41,29 @@ h1, h2, h3, p { margin: 0; }
 hr { border: 0; margin: 0; }
 button { font: inherit; color: inherit; }
 
+/* One focus ring for the whole site, in the shelf-ticket tomato so it reads as
+   this site's and not the browser's. :focus-visible only, so a mouse press does
+   not leave a ring behind, and offset so it never sits on top of the 1px rules
+   the layout is built from. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* An element that takes focus but is not a control (a scrolled results list)
+   should not shout. */
+[role="listbox"]:focus-visible { outline-offset: 0; }
+
+/* Nothing here animates on load — the only motion is a 2px lift on hover — but
+   a viewer who asks for less motion gets none. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 .serif {
   font-family: var(--serif);
   font-variation-settings: "SOFT" 0, "WONK" 1;

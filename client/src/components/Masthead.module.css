@@ -6,24 +6,37 @@
 }
 .primaryNav { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
 .wordmark { font-family: var(--serif); font-variation-settings: "SOFT" 0, "WONK" 1; font-size: 27px; font-weight: 700; white-space: nowrap; }
-.navLinks { display: flex; gap: 22px; font-size: 12px; font-weight: 600; white-space: nowrap; }
-/* Placeholders are muted and un-clickable; a nav item with a page behind it
-   gets `navLive` and behaves like a link. The rule used to apply to every
-   anchor, so "Cheapest today" and "My list" both showed a not-allowed cursor
-   over pages that exist. */
-.navLinks a { color: var(--muted); cursor: not-allowed; }
-.navLinks a.navLive { color: var(--ink); cursor: pointer; }
-.navLinks a.navLive:hover { text-decoration: underline; text-underline-offset: 3px; }
+.navLinks { display: flex; align-items: baseline; gap: 22px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+/* Only a real page is a link. An unbuilt section is a muted span that says so
+   in words — no pointer, no focus stop, no tooltip doing the explaining. */
+.navLinks a { color: var(--ink); }
+.navLinks a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.navSoon { color: var(--muted); }
+.soon {
+  font-family: var(--mono); font-size: 9px; font-weight: 400;
+  letter-spacing: 0.02em; opacity: 0.85;
+}
+/* Side by side there is room to spell it out; stacked on a phone the nav would
+   double in height, so the label alone carries it (still not a link). */
+@media (max-width: 900px) { .soon { display: none; } }
 
 .searchWrap { position: relative; }
+/* Announced, not shown. */
+.srOnly {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
 .search {
   display: flex; align-items: center; gap: 12px;
   height: 48px; padding: 0 16px;
   background: var(--paper-2); border: 1px solid var(--rule); border-radius: 2px;
 }
-.search:focus-within { border-color: var(--ink); }
+/* The input drops its own outline (the ring belongs on the whole field), so the
+   field carries it — a border shift alone was too quiet to find by keyboard. */
+.search:focus-within { border-color: var(--ink); outline: 2px solid var(--accent); outline-offset: 2px; }
 .searchIcon { width: 17px; height: 17px; display: block; }
 .search input {
+  /* unslop-anything-ignore focus-removed */
   flex: 1; min-width: 0; border: 0; outline: 0; background: transparent;
   font: 400 14px var(--sans); color: var(--ink);
 }

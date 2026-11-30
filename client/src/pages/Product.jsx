@@ -85,7 +85,10 @@ function ProductBody({ p, v }) {
                 Source: {store} {L.priceBasis} · Run {L.runId} · Captured {fmtUtc(L.capturedAt)} · SKU {p.sku}
                 {L.storeId && ` · Store ${L.storeId}`}
               </p>
-              <img src="/images/home/barcode-wide.png" alt="" className={styles.barcode} />
+              {/* barcode-wide.png was a byte-identical copy of barcode.png, so
+                  the same 964 KB shipped twice under two names. One file now. */}
+              <img src="/images/home/barcode.png" alt="" className={styles.barcode}
+                   width="1536" height="672" loading="lazy" decoding="async" />
               <p className={styles.provenanceLinks}>
                 <a href={p.productUrl} target="_blank" rel="noreferrer">View at {store} ↗</a>
                 <span> · {p.observations.length} observation{p.observations.length === 1 ? "" : "s"} since {fmtDate(p.firstSeen)}</span>

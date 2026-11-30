@@ -8,6 +8,7 @@ import DidYouKnow, { Figure } from "../components/DidYouKnow";
 import { STORE_LABEL, STORE_COLOUR, money, formatUnit, fmtDate } from "../lib/format";
 import { CATEGORY_COPY, CRAWLED } from "../lib/categories";
 import { shelvesOf, groupLabel, itemHaystack, groupHaystack, matchesQuery, queryTerms, UNGROUPED } from "../lib/groups";
+import { byUnitPrice, normaliseUnitPrice, familiesPresent, FAMILY_LABEL } from "../lib/unit";
 import { periodLabel, latest, fmtYoy, CAPTURES_START } from "../lib/abs";
 import { readList, onListChange, addToList, inList } from "../lib/list/storage.js";
 import { makeStats } from "../lib/facts/compute";
@@ -39,8 +40,12 @@ const renderParts = (parts) => parts.map((p, i) => (p && typeof p === "object" ?
 // Cards shown per shelf before "View all" — one row on a wide screen, and few
 // enough that the shelf list itself stays the thing you scan.
 const PREVIEW = 5;
+// A flat grid renders this many cards at a time. The whole aisle is ~850 items
+// and every card carries a thumbnail, so the rest arrives on request rather
+// than all at once.
+const PAGE = 120;
 
-export default function Category({ id, group = "", status }) {
+export default function Category({ id, group = "", params = {}, status }) {
   const copy = CATEGORY_COPY[id];
   // A crawled aisle is shown once the server publishes it (categories.js
   // `public`); until then /api/status counts no public SKUs for it and the
@@ -50,16 +55,41 @@ export default function Category({ id, group = "", status }) {
   const crawlCategory = crawled && published ? CRAWLED[id] : null;
   const measured = !!crawlCategory;
   const [res, setRes] = useState(null);   // { total, items } — one row per item in any size
-  const [retailer, setRetailer] = useState("");
-  const [sort, setSort] = useState("name");
-  const [q, setQ] = useState("");          // free-text search over the aisle
-  const [viewAll, setViewAll] = useState(false); // flat grid instead of shelves
+  // The retailer chip, the sort, the search and "view all" live in the URL
+  // beside the shelf, so opening a product and pressing back returns to the
+  // view you left instead of a reset aisle. They are written with
+  // replaceState: a filter is not a destination and should not cost a back
+  // press to undo, but it must survive one.
+  const [retailer, setRetailer] = useState(params.retailer || "");
+  const [sort, setSort] = useState(params.sort || "name");
+  const [q, setQ] = useState(params.q || "");          // free-text search over the aisle
+  const [viewAll, setViewAll] = useState(params.all === "1"); // flat grid instead of shelves
+  const [shown, setShown] = useState(PAGE);  // cards rendered in a flat grid
   const [picked, setPicked] = useState({}); // item id -> sku the viewer switched to
   const [history, setHistory] = useState(null); // ABS CPI snapshot; false = unavailable
   // "Did you know?" headline: a random fact per visit, cycled by "Another one".
   // The index chart unfolds underneath with the fact's quarters shaded.
   const factList = FACTS_BY_AISLE[id] ?? [];
   const [factIdx, setFactIdx] = useState(() => Math.floor(Math.random() * Math.max(factList.length, 1)));
+
+  // The aisle's URL, with whatever narrowing is on. Defaults are left out so a
+  // plain aisle link stays "#/category/vegetables".
+  const hashFor = useCallback((g, over = {}) => {
+    const p = { retailer, sort, q: q.trim(), all: viewAll ? "1" : "", ...over };
+    const qs = new URLSearchParams();
+    if (p.retailer) qs.set("retailer", p.retailer);
+    if (p.sort && p.sort !== "name") qs.set("sort", p.sort);
+    if (p.q) qs.set("q", p.q);
+    if (p.all === "1" && !g) qs.set("all", "1");
+    const path = `#/category/${id}${g ? `/${encodeURIComponent(g)}` : ""}`;
+    return qs.toString() ? `${path}?${qs}` : path;
+  }, [id, retailer, sort, q, viewAll]);
+
+  // Keep the address bar in step without adding history entries.
+  useEffect(() => {
+    const next = hashFor(group);
+    if (window.location.hash !== next) window.history.replaceState(null, "", next);
+  }, [hashFor, group]);
 
   useEffect(() => {
     let alive = true;
@@ -104,7 +134,11 @@ export default function Category({ id, group = "", status }) {
   const rowsOf = useCallback((items) => {
     const r = items.map((it) => ({ it, p: it.sizes.find((s) => s.sku === picked[it.id]) || it.sizes.find((s) => s.sku === it.bestSku) || it.sizes[0] }));
     if (sort === "name") r.sort((a, b) => a.it.name.localeCompare(b.it.name) || a.it.retailer.localeCompare(b.it.retailer));
-    if (sort === "unit") r.sort((a, b) => (a.p.latest.unitPrice ?? 1e9) - (b.p.latest.unitPrice ?? 1e9));
+    // Per-unit ordering normalises the shelf label's basis first: one aisle
+    // mixes $/1kg, $/100g, $/10g, $/1ea and $/100ea, so a raw unitPrice
+    // comparison would rank $0.21/10g minced ginger ($21/kg) above $1.33/kg
+    // carrots. lib/unit.js converts, then orders weight, volume, each.
+    if (sort === "unit") r.sort(byUnitPrice((x) => x.p.latest));
     if (sort === "price") r.sort((a, b) => (a.p.latest.price ?? 1e9) - (b.p.latest.price ?? 1e9));
     return r;
   }, [sort, picked]);
@@ -132,9 +166,17 @@ export default function Category({ id, group = "", status }) {
   // otherwise.
   const flat = !!shelf || viewAll || terms.length > 0;
   const rows = useMemo(() => rowsOf(found), [rowsOf, found]);
+  // Which unit bases the shown rows actually span, so the per-unit order can
+  // say what it compared.
+  const ladders = useMemo(() => (sort === "unit" ? familiesPresent(rows, (r) => r.p.latest) : []), [sort, rows]);
   const skuCount = useMemo(() => res?.items.reduce((n, it) => n + it.sizes.length, 0), [res]);
 
-  const openShelf = (g) => { window.location.hash = g ? `#/category/${id}/${encodeURIComponent(g)}` : `#/category/${id}`; };
+  // A shelf IS a destination, so this pushes: back leaves the shelf. The
+  // narrowing rides along so it survives the trip.
+  const openShelf = (g, over = {}) => { window.location.hash = hashFor(g, over); };
+
+  // A new set of rows starts a new page of cards.
+  useEffect(() => { setShown(PAGE); }, [group, retailer, sort, q, viewAll]);
 
   return (
     <div className={styles.page}>
@@ -273,6 +315,22 @@ export default function Category({ id, group = "", status }) {
               </div>
             </div>
 
+            {/* Saying out loud what "per unit" compared. The shelf label's basis
+                varies by line, so the order runs through the bases rather than
+                pretending a price per kilo and a price each are one ladder. */}
+            {sort === "unit" && ladders.length > 1 && (
+              <p className={styles.ladder}>
+                Cheapest per unit, converted to a common basis and ordered{" "}
+                {ladders.map((f, i) => (
+                  <span key={f || "none"}>
+                    {i > 0 && " then "}
+                    <strong>{f ? FAMILY_LABEL[f] : "lines with no unit price"}</strong>
+                  </span>
+                ))}
+                . A price per kilo and a price each are not compared with each other.
+              </p>
+            )}
+
             {!res && <div className="state">Loading products…</div>}
             {missingShelf && (
               <NotWired label={`Nothing on the ${groupLabel(group).toLowerCase()} shelf`}
@@ -285,7 +343,7 @@ export default function Category({ id, group = "", status }) {
                   <h2 className={styles.h2}>{shelf ? shelf.label : terms.length ? "Search results" : `All ${copy?.label || id}`}</h2>
                   <span className={styles.sectionCount}>{rows.length} {rows.length === 1 ? "item" : "items"}</span>
                   {(shelf || viewAll) && !terms.length && (
-                    <button type="button" className={styles.back} onClick={() => { setViewAll(false); openShelf(""); }}>‹ All shelves</button>
+                    <button type="button" className={styles.back} onClick={() => { setViewAll(false); openShelf("", { all: "" }); }}>‹ All shelves</button>
                   )}
                 </div>
                 {res && rows.length === 0 && !missingShelf && (
@@ -294,7 +352,15 @@ export default function Category({ id, group = "", status }) {
                     {terms.length > 0 && <button type="button" className={styles.suggestLink} onClick={() => setQ("")}>Clear the search ›</button>}
                   </p>
                 )}
-                <ItemGrid rows={rows} picked={picked} setPicked={setPicked} />
+                <ItemGrid rows={rows.slice(0, shown)} picked={picked} setPicked={setPicked} />
+                {/* Every card carries a thumbnail, so a whole aisle does not
+                    render in one go. Nothing is hidden — the count says what is
+                    left and one press brings it. */}
+                {rows.length > shown && (
+                  <button type="button" className={styles.viewAllProducts} onClick={() => setShown((n) => n + PAGE)}>
+                    Show {Math.min(PAGE, rows.length - shown)} more — {rows.length - shown} of {rows.length} still to come ›
+                  </button>
+                )}
               </>
             ) : (
               <>

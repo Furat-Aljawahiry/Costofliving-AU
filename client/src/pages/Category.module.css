@@ -14,7 +14,12 @@
   background: var(--paper-2); border: 1px solid var(--ink);
 }
 .glass { width: 15px; height: 15px; flex: none; color: var(--muted); }
+/* The input's own outline is dropped so the ring lands on the whole field
+   instead of inside it — see :focus-within below, and the global
+   :focus-visible in index.css. */
+.search:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .search input {
+  /* unslop-anything-ignore focus-removed */
   flex: 1; border: 0; background: none; outline: none; color: inherit;
   font-family: var(--mono); font-size: 14px;
 }
@@ -23,6 +28,10 @@
 .clear { border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 13px; padding: 0 2px; }
 .clear:hover { color: var(--ink); }
 .findCount { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+/* What the per-unit order compared. Mono, like every other provenance note on
+   the site. */
+.ladder { font-family: var(--mono); font-size: 11px; line-height: 1.5; color: var(--muted); }
+.ladder strong { color: var(--ink); font-weight: 700; }
 
 .shelves { display: flex; flex-wrap: wrap; gap: 6px; }
 .count { opacity: 0.55; }

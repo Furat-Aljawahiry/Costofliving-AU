@@ -1,0 +1,41 @@
+/* The outage banner and the not-found page. Both in the site's own newsprint
+   voice: paper ground, mono for anything machine-reported, tomato for the one
+   thing that needs attention. */
+
+/* ---- API outage ---------------------------------------------------------- */
+.outage {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 12px var(--gutter);
+  background: var(--ticket);
+  border-bottom: 2px solid var(--ink);
+}
+.outageText { font-size: 13px; line-height: 1.45; max-width: 90ch; }
+.outageText strong { font-weight: 800; }
+.retry {
+  flex: none; padding: 8px 14px; min-height: 36px;
+  background: var(--ink); color: var(--paper-2);
+  border: 2px solid var(--ink); border-radius: 2px;
+  font-size: 12px; font-weight: 800; cursor: pointer;
+}
+.retry:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); }
+.retry:disabled { opacity: 0.6; cursor: default; }
+
+@media (max-width: 600px) {
+  .outage { flex-direction: column; align-items: flex-start; gap: 10px; }
+}
+
+/* ---- Not found ----------------------------------------------------------- */
+.missPage { min-height: 100vh; background: var(--paper); }
+.miss { display: flex; flex-direction: column; gap: 16px; padding: 80px var(--gutter) 120px; max-width: 70ch; }
+.missTag {
+  align-self: flex-start; padding: 3px 6px;
+  background: var(--ink); color: var(--ticket);
+  font-family: var(--mono); font-weight: 700; font-size: 10px; letter-spacing: 0.04em;
+}
+.missTitle {
+  font-family: var(--serif); font-variation-settings: "SOFT" 0, "WONK" 1; font-weight: 400;
+  font-size: clamp(32px, 5vw, 52px); line-height: 1.05;
+}
+.missPath { font-family: var(--mono); font-size: 13px; color: var(--muted); word-break: break-all; }
+.missBody { font-size: 16px; line-height: 1.6; }
+.missBody a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
